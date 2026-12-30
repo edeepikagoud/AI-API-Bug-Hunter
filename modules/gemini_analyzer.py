@@ -1,9 +1,10 @@
 
 import os
+import json
 from google import genai
 from dotenv import load_dotenv
 
-# Load API key from .env
+# Load API key
 load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
@@ -12,7 +13,15 @@ API_KEY = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 
-def analyze_bugs(bug_results, status_code, response_time):
+def analyze_bugs(
+    bug_results,
+    status_code,
+    response_time,
+    testing_status=None,
+    response_body=None,
+    method="GET",
+    url=""
+):
 
     if client is None:
         return {
@@ -20,80 +29,69 @@ def analyze_bugs(bug_results, status_code, response_time):
             "error": "Gemini API key is missing. Check your .env file."
         }
 
+    # Determine test status from bug detection results
+    issue_count = bug_results.get("issue_count", 0)
+
+    if testing_status is None:
+        testing_status = "Passed" if issue_count == 0 else "Failed"
+
     prompt = f"""
-You are an expert API debugging assistant working
-inside an intelligent API testing platform.
+You are an expert API testing and debugging assistant.
 
-Analyze the actual API testing information below.
+Analyse the following actual API testing information.
 
+API URL: {url}
+HTTP METHOD: {method}
+TESTING STATUS: {testing_status}
 HTTP STATUS CODE: {status_code}
 RESPONSE TIME: {response_time} milliseconds
 
-DETECTED BUGS AND CHECK RESULTS:
-{bug_results}
+BUG DETECTION RESULTS:
+{json.dumps(bug_results, indent=2, default=str)}
 
-Your job is to provide an accurate diagnosis and
-practical solutions based ONLY on the supplied data.
-
-Follow this exact format:
-
-1. OVERALL API TESTING RESULT
-- State whether the test passed or failed.
-- Mention the actual HTTP status code.
-- Mention the response time.
-- Explain the overall API condition.
-
-2. WHAT IS THE ERROR?
-- Identify the exact detected issue.
-- Explain what happened.
-- Mention severity if available in the test results.
-- If no issue exists, clearly state that.
-
-3. WHY DID IT OCCUR?
-- Explain the confirmed cause if the data establishes it.
-- Otherwise list possible causes separately.
-- Never present guesses as confirmed facts.
-
-4. HOW CAN IT BE RESOLVED?
-Give specific solutions based on the detected issue.
-
-Examples:
-- HTTP 404: Check the endpoint path and resource ID.
-- HTTP 500: Inspect server-side application errors and server logs.
-- HTTP 401: Verify authentication credentials.
-- HTTP 403: Check the user's access permissions.
-- HTTP 400: Validate the request format and required parameters.
-- Timeout: Check server availability and network response.
-- Invalid JSON: Check the API response format.
-- Slow response: Investigate server processing time and optimize
-  the endpoint if necessary.
+ACTUAL API RESPONSE:
+{json.dumps(response_body, indent=2, default=str)}
 
 IMPORTANT:
-Do not blindly use these examples. Select only the solution
-that matches the actual detected issue.
+First determine whether the API test PASSED or FAILED.
 
-5. STEP-BY-STEP FIX
-Give numbered actions the developer can follow.
-Be precise and practical.
+IF THE TEST PASSED:
+- Clearly state that the API test passed.
+- Explain what the HTTP status code indicates.
+- Describe the available response data and structure.
+- Explain the response time.
+- Mention that no issues were detected by the configured checks.
+- Provide a few useful observations.
+- Do not invent bugs or unnecessary fixes.
+- State that no fix is currently required.
 
-6. HOW TO VERIFY THE FIX
-Explain how to test the API again and what result
-should indicate that the issue is resolved.
+IF THE TEST FAILED:
+- Identify the actual detected issues.
+- Explain their possible causes.
+- Separate confirmed facts from possible explanations.
+- Suggest practical solutions.
+- Give steps to verify the corrections.
 
+FOLLOW THIS FORMAT:
+
+1. OVERALL API TESTING RESULT
+2. HTTP RESPONSE ANALYSIS
+3. DETECTED ISSUES
+4. POSSIBLE CAUSES
+5. RECOMMENDED ACTIONS
+6. HOW TO VERIFY
 7. SIMPLE EXPLANATION
-Explain the problem using a simple real-world example.
 
-IMPORTANT RULES:
-- Use very simple English.
-- Use clear headings and bullet points.
-- Never invent errors, causes, or test results.
-- Do not claim a fix is guaranteed.
+RULES:
+- Use simple, professional English.
+- Base conclusions only on the supplied information.
+- Never invent errors, causes or response fields.
+- Distinguish HTTP status from the overall testing status.
+- A successful HTTP response does not automatically mean
+  every configured validation check passed.
 - Do not recommend changing a working API unnecessarily.
-- Distinguish HTTP errors from performance warnings.
-- Do not call a 404 response a server crash.
-- Do not claim an HTTP 500 cause is confirmed without evidence.
-- If all checks pass, say no fix is required.
-- Keep the analysis professional and useful to developers.
+- If the test passed, clearly explain its successful behaviour.
+- If the test failed, focus on the actual detected problems.
 """
 
     try:
