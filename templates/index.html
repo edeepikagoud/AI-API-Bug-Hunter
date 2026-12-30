@@ -122,7 +122,6 @@
 
             </div>
 
-
             <div class="sidebar-label">WORKSPACE</div>
 
             <nav class="sidebar-nav">
@@ -155,7 +154,6 @@
 
             </nav>
 
-
             <div class="sidebar-label sidebar-settings-label">PREFERENCES</div>
 
             <nav class="sidebar-nav">
@@ -164,7 +162,6 @@
                     <span>Settings</span>
                 </button>
             </nav>
-
 
             <div class="sidebar-bottom">
 
@@ -234,7 +231,7 @@
 
 
                 <!-- DASHBOARD PAGE -->
-                <section id="page-dashboard" class="page active">
+                <section id="page-dashboard" class="page">
 
                     <div class="welcome-banner">
 
@@ -309,7 +306,6 @@
                             <p>API tests performed</p>
                         </div>
 
-
                         <div class="stat-card">
                             <div class="stat-top">
                                 <div class="stat-icon green-icon">
@@ -322,7 +318,6 @@
                             <p>Successful API tests</p>
                         </div>
 
-
                         <div class="stat-card">
                             <div class="stat-top">
                                 <div class="stat-icon red-icon">
@@ -334,7 +329,6 @@
                             <h3 id="failedTests">0</h3>
                             <p>Tests requiring attention</p>
                         </div>
-
 
                         <div class="stat-card">
                             <div class="stat-top">
@@ -401,7 +395,6 @@
                                     <i class="fa-solid fa-arrow-right quick-arrow"></i>
                                 </button>
 
-
                                 <button class="quick-action" data-go="ai" type="button">
                                     <div class="quick-icon cyan-icon">
                                         <i class="fa-solid fa-brain"></i>
@@ -412,7 +405,6 @@
                                     </div>
                                     <i class="fa-solid fa-arrow-right quick-arrow"></i>
                                 </button>
-
 
                                 <button class="quick-action" data-go="reports" type="button">
                                     <div class="quick-icon orange-icon">
@@ -524,13 +516,16 @@
                     </div>
 
 
-                    <div class="testing-layout">
+                    <!-- VERTICAL TESTING LAYOUT -->
+                    <div class="testing-layout testing-vertical">
 
+
+                        <!-- 01 REQUEST CONFIGURATION -->
                         <div class="panel testing-panel">
 
                             <div class="panel-heading">
                                 <div>
-                                    <h3>Request Configuration</h3>
+                                    <h3>01. Request Configuration</h3>
                                     <p>Enter the API endpoint you want to test.</p>
                                 </div>
 
@@ -571,6 +566,7 @@
 
 
                             <div id="bodyContainer" class="form-group body-container">
+
                                 <label for="requestBody">Request Body (JSON)</label>
 
                                 <textarea
@@ -582,6 +578,7 @@
 }'></textarea>
 
                                 <small>Provide a valid JSON request body for POST or PUT.</small>
+
                             </div>
 
 
@@ -601,22 +598,26 @@
 
 
                             <div id="loadingMessage" class="loading-message" style="display:none;">
+
                                 <div class="loading-spinner"></div>
+
                                 <div>
                                     <strong>Testing your API...</strong>
                                     <span id="testingStage">Analyzing endpoint response.</span>
                                 </div>
+
                             </div>
 
                         </div>
 
 
-                        <!-- RESULTS -->
+                        <!-- 02 API TESTING RESULTS -->
                         <div class="panel results-panel">
 
                             <div class="panel-heading">
+
                                 <div>
-                                    <h3>Testing Results</h3>
+                                    <h3>02. API Testing Results</h3>
                                     <p>Live output from your API test.</p>
                                 </div>
 
@@ -624,6 +625,7 @@
                                     <span class="status-dot"></span>
                                     RESULTS
                                 </span>
+
                             </div>
 
 
@@ -652,9 +654,49 @@
                                 <span>JSON / TEXT</span>
                             </div>
 
+
                             <pre id="responseOutput" class="response-output">Your API response will appear here after executing a test.</pre>
 
                         </div>
+
+
+                        <!-- 03 BUG DETECTION -->
+                        <div class="panel bug-detection-panel">
+
+                            <div class="panel-heading">
+
+                                <div>
+                                    <h3>03. Bug Detection</h3>
+                                    <p>Review the issues identified during API testing.</p>
+                                </div>
+
+                                <span class="config-badge">
+                                    <i class="fa-solid fa-bug"></i>
+                                    DETECTION
+                                </span>
+
+                            </div>
+
+
+                            <div id="bugDetectionContent">
+
+                                <div class="empty-state">
+
+                                    <i class="fa-solid fa-shield-halved"></i>
+
+                                    <h4>Waiting for API test</h4>
+
+                                    <p>
+                                        Detected bugs and validation results
+                                        will appear here after executing a test.
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
 
                     </div>
 
@@ -665,6 +707,7 @@
                 <section id="page-ai" class="page">
 
                     <div class="page-intro">
+
                         <div>
                             <div class="page-eyebrow">INTELLIGENT DIAGNOSTICS</div>
                             <h1>AI Analysis</h1>
@@ -674,6 +717,7 @@
                         <div class="page-icon cyan-icon">
                             <i class="fa-solid fa-brain"></i>
                         </div>
+
                     </div>
 
 
@@ -712,7 +756,9 @@
 
 
                         <div id="aiAnalysis" class="ai-analysis">
+
                             <div class="ai-empty-state">
+
                                 <div class="ai-empty-icon">
                                     <i class="fa-solid fa-lightbulb"></i>
                                 </div>
@@ -723,7 +769,9 @@
                                     Execute an API test first. Then generate an
                                     AI explanation of its results here.
                                 </p>
+
                             </div>
+
                         </div>
 
                     </div>
@@ -877,6 +925,7 @@
                         <div class="setting-item">
 
                             <div class="setting-description">
+
                                 <div class="setting-icon">
                                     <i class="fa-solid fa-stopwatch"></i>
                                 </div>
@@ -885,9 +934,12 @@
                                     <strong>Response Time Threshold</strong>
                                     <p>Maximum acceptable API response time in milliseconds.</p>
                                 </div>
+
                             </div>
 
+
                             <div class="setting-control">
+
                                 <input
                                     type="number"
                                     id="latencyThreshold"
@@ -895,7 +947,9 @@
                                     min="100"
                                     max="60000"
                                 >
+
                                 <span>ms</span>
+
                             </div>
 
                         </div>
@@ -918,6 +972,7 @@
 
             <!-- FOOTER -->
             <footer class="app-footer">
+
                 <div>
                     <strong>AI API Bug Hunter</strong>
                     <span>Intelligent API Testing Platform</span>
@@ -927,6 +982,7 @@
                     Built for smarter API quality
                     <i class="fa-solid fa-shield-halved"></i>
                 </span>
+
             </footer>
 
         </main>
