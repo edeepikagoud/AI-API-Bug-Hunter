@@ -1,15 +1,14 @@
 
-from flask import Flask, render_template, request, jsonify, send_file
-import requests
-import time
-import json
 import io
-import html
-import re
+import json
+import time
 from datetime import datetime
 from urllib.parse import urlparse
 
+import requests
+from flask import Flask, jsonify, render_template, request, send_file
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
@@ -19,6 +18,7 @@ from reportlab.platypus import (
     Spacer,
     Table,
     TableStyle,
+    Preformatted,
     PageBreak
 )
 
@@ -27,201 +27,172 @@ from modules.gemini_analyzer import analyze_bugs
 
 
 app = Flask(__name__)
+app.config["JSON_SORT_KEYS"] = False
+
+DEFAULT_LATENCY_THRESHOLD = 1500
+REQUEST_TIMEOUT = 20
 
 
-# ============================================
-# HOME PAGE
-# ============================================
+def valid_http_url(url):
+    """Check that the supplied URL is an HTTP or HTTPS URL."""
+    try:
+        parsed = urlparse(url)
+        return (
+            parsed.scheme in ("http", "https")
+            and bool(parsed.netloc)
+        )
+    except Exception:
+        return False
+
+
+def parse_json_input(value, field_name):
+    """Parse optional JSON input."""
+    if value in (None, ""):
+        return None
+
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{field_name} must contain valid JSON.")
+
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
 
-# ============================================
-# API TESTING ROUTE
-# ============================================
-
 @app.route("/test-api", methods=["POST"])
 def test_api():
-
     data = request.get_json(silent=True) or {}
 
-    url = data.get("url", "").strip()
-    method = data.get("method", "GET").upper()
+    url = str(data.get("url", "")).strip()
+    method = str(data.get("method", "GET")).upper().strip()
 
-    headers = data.get("headers", {})
-    params = data.get("params", {})
-    body = data.get("body")
-
-    expected_status = data.get("expected_status", 200)
-    expected_fields = data.get("expected_fields", [])
-    latency_threshold = data.get("latency_threshold", 1500)
-    timeout_ms = data.get("timeout", 10000)
-
-    # 1. Validate URL
-    parsed_url = urlparse(url)
-
-    if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+    if not url or not valid_http_url(url):
         return jsonify({
             "success": False,
             "error": "Please enter a valid HTTP or HTTPS API URL."
         }), 400
 
-    # 2. Validate HTTP method
-    allowed_methods = ["GET", "POST", "PUT", "DELETE"]
-
-    if method not in allowed_methods:
+    if method not in ("GET", "POST", "PUT", "DELETE"):
         return jsonify({
             "success": False,
             "error": "Unsupported HTTP method."
         }), 400
 
-    # 3. Validate headers and parameters
-    if not isinstance(headers, dict):
-        return jsonify({
-            "success": False,
-            "error": "Headers must be a JSON object."
-        }), 400
-
-    if not isinstance(params, dict):
-        return jsonify({
-            "success": False,
-            "error": "Parameters must be a JSON object."
-        }), 400
-
-    if body is not None and not isinstance(body, dict):
-        return jsonify({
-            "success": False,
-            "error": "Request body must be a JSON object."
-        }), 400
-
-    # 4. Validate numerical settings
     try:
-        expected_status = int(expected_status)
-        latency_threshold = float(latency_threshold)
-        timeout_ms = float(timeout_ms)
+        request_body = data.get("body")
 
-        if not 100 <= expected_status <= 599:
-            raise ValueError()
+        if isinstance(request_body, str) and request_body.strip():
+            request_body = json.loads(request_body)
 
-        if latency_threshold <= 0 or timeout_ms <= 0:
+        threshold = int(
+            data.get("latency_threshold", DEFAULT_LATENCY_THRESHOLD)
+        )
+
+        if threshold < 100 or threshold > 60000:
             raise ValueError()
 
     except (TypeError, ValueError):
         return jsonify({
             "success": False,
-            "error": "Please enter valid positive validation settings."
+            "error": "Invalid JSON request body or response-time threshold."
         }), 400
 
-    # 5. Validate expected fields
-    if isinstance(expected_fields, str):
-        expected_fields = [
-            field.strip()
-            for field in expected_fields.split(",")
-            if field.strip()
-        ]
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "AI-API-Bug-Hunter/1.0"
+    }
 
-    if not isinstance(expected_fields, list) or not all(
-        isinstance(field, str) for field in expected_fields
-    ):
-        return jsonify({
-            "success": False,
-            "error": "Expected fields must be a list or comma-separated string."
-        }), 400
+    if method in ("POST", "PUT"):
+        headers["Content-Type"] = "application/json"
 
     try:
-
-        # 6. Execute actual HTTP request
         start_time = time.perf_counter()
 
         response = requests.request(
             method=method,
             url=url,
+            json=request_body if method in ("POST", "PUT") else None,
             headers=headers,
-            params=params,
-            json=body,
-            timeout=timeout_ms / 1000
+            timeout=REQUEST_TIMEOUT
         )
-
-        end_time = time.perf_counter()
 
         response_time = round(
-            (end_time - start_time) * 1000, 2
+            (time.perf_counter() - start_time) * 1000,
+            2
         )
 
-        # 7. Collect API response
         try:
             response_data = response.json()
             is_json = True
-
         except ValueError:
-            response_data = response.text[:10000]
+            response_data = response.text
             is_json = False
 
         response_size = len(response.content)
 
-        # 8. Automatic rule-based bug detection
         bug_results = detect_bugs(
             status_code=response.status_code,
             response_body=response_data,
             is_json=is_json,
             response_time=response_time,
-            expected_status=expected_status,
-            expected_fields=expected_fields,
-            latency_threshold=latency_threshold,
+            expected_status=200,
+            expected_fields=[],
+            latency_threshold=threshold,
             method=method
         )
 
-        # 9. Determine testing status
         testing_status = (
             "Passed"
-            if bug_results["issue_count"] == 0
+            if bug_results.get("issue_count", 0) == 0
             else "Failed"
         )
 
-        # 10. Return testing results
         return jsonify({
-
             "success": True,
-
+            "url": url,
+            "method": method,
             "testing_status": testing_status,
-
             "status_code": response.status_code,
             "status_message": response.reason,
-
             "response_time_ms": response_time,
             "response_size_bytes": response_size,
-
             "response_headers": dict(response.headers),
-
             "is_json": is_json,
             "response_body": response_data,
-
             "bug_detection": bug_results
-
         })
 
     except requests.exceptions.Timeout:
         return jsonify({
             "success": False,
-            "error": f"API request timed out after {timeout_ms} ms."
-        }), 408
+            "error": "The API request timed out. Check the endpoint or try again."
+        }), 504
 
-    except requests.exceptions.RequestException as error:
+    except requests.exceptions.ConnectionError:
         return jsonify({
             "success": False,
-            "error": str(error)
+            "error": "Could not connect to the API server. Check the URL and server availability."
         }), 502
 
+    except requests.exceptions.RequestException as error:
+        app.logger.exception("API request failed")
+        return jsonify({
+            "success": False,
+            "error": "The API request could not be completed."
+        }), 502
 
-# ============================================
-# GEMINI AI ANALYSIS ROUTE
-# ============================================
+    except Exception:
+        app.logger.exception("Unexpected API testing error")
+        return jsonify({
+            "success": False,
+            "error": "An unexpected error occurred during API testing."
+        }), 500
+
 
 @app.route("/analyze-api", methods=["POST"])
 def analyze_api():
-
     data = request.get_json(silent=True) or {}
 
     bug_results = data.get("bug_detection")
@@ -247,657 +218,333 @@ def analyze_api():
             "error": "Invalid API response details."
         }), 400
 
-    try:
+    testing_status = data.get("testing_status")
 
+    if testing_status not in ("Passed", "Failed"):
+        testing_status = (
+            "Passed"
+            if bug_results.get("issue_count", 0) == 0
+            else "Failed"
+        )
+
+    try:
         ai_analysis = analyze_bugs(
             bug_results=bug_results,
             status_code=status_code,
-            response_time=response_time
+            response_time=response_time,
+            testing_status=testing_status,
+            response_body=data.get("response_body"),
+            method=data.get("method", "GET"),
+            url=data.get("url", "")
         )
+
+        if not isinstance(ai_analysis, dict):
+            return jsonify({
+                "success": False,
+                "error": "The AI analyzer returned an invalid result."
+            }), 500
+
+        if not ai_analysis.get("success"):
+            return jsonify({
+                "success": False,
+                "error": ai_analysis.get(
+                    "error",
+                    "AI analysis could not be completed."
+                )
+            }), 500
 
         return jsonify({
             "success": True,
             "ai_analysis": ai_analysis
         })
 
-    except Exception as error:
+    except Exception:
         app.logger.exception("Gemini AI analysis failed")
-
         return jsonify({
             "success": False,
             "error": "Gemini AI analysis could not be completed."
         }), 500
 
 
-# ============================================
-# JSON REPORT DOWNLOAD
-# ============================================
+def get_report_data():
+    data = request.get_json(silent=True) or {}
+
+    if not isinstance(data, dict):
+        return None
+
+    if not isinstance(data.get("bug_detection"), dict):
+        return None
+
+    return data
+
 
 @app.route("/download-report/json", methods=["POST"])
 def download_json_report():
+    data = get_report_data()
 
-    data = request.get_json(silent=True)
-
-    if not isinstance(data, dict) or not data:
+    if data is None:
         return jsonify({
             "success": False,
-            "error": "No testing results were provided."
+            "error": "Valid test results are required to create a report."
         }), 400
 
-    report = {
-        "application": "AI API Bug Hunter",
-        "report_generated": datetime.now().strftime(
-            "%d-%m-%Y %H:%M:%S"
-        ),
-        "testing_report": data
-    }
-
-    json_data = json.dumps(
-        report,
-        indent=4,
-        ensure_ascii=False
+    data["report_generated_at"] = datetime.now().isoformat(
+        timespec="seconds"
     )
 
-    file_buffer = io.BytesIO(json_data.encode("utf-8"))
-    file_buffer.seek(0)
+    report_json = json.dumps(data, indent=4, default=str)
 
     return send_file(
-        file_buffer,
+        io.BytesIO(report_json.encode("utf-8")),
         mimetype="application/json",
         as_attachment=True,
-        download_name="API_Bug_Hunter_Report.json"
+        download_name="AI_API_Bug_Hunter_Report.json"
     )
 
-
-# ============================================
-# PDF REPORT HELPER FUNCTIONS
-# ============================================
-
-def make_paragraph(value, style):
-    """Convert a value into a safely escaped PDF paragraph."""
-
-    safe_text = html.escape(str(value if value is not None else "N/A"))
-
-    return Paragraph(safe_text.replace("\n", "<br/>"), style)
-
-
-def add_ai_analysis(story, analysis, styles):
-    """Format Gemini AI analysis into readable PDF sections."""
-
-    heading_style = styles["AIHeading"]
-    body_style = styles["AIBody"]
-
-    if isinstance(analysis, dict):
-        analysis = analysis.get("analysis", "")
-
-    if not isinstance(analysis, str) or not analysis.strip():
-        story.append(Paragraph(
-            "Gemini AI analysis was not generated for this test.",
-            body_style
-        ))
-        return
-
-    lines = analysis.splitlines()
-    paragraph_lines = []
-    list_items = []
-    list_type = None
-
-    def flush_paragraph():
-        if paragraph_lines:
-            text = "<br/>".join(
-                html.escape(line) for line in paragraph_lines
-            )
-            story.append(Paragraph(text, body_style))
-            story.append(Spacer(1, 5))
-            paragraph_lines.clear()
-
-    def flush_list():
-        nonlocal list_type
-
-        if list_items:
-            for item in list_items:
-                safe_item = html.escape(item)
-                story.append(Paragraph(
-                    "• " + safe_item,
-                    body_style
-                ))
-                story.append(Spacer(1, 3))
-
-            list_items.clear()
-
-        list_type = None
-
-    for raw_line in lines:
-
-        line = raw_line.strip()
-
-        if not line:
-            flush_paragraph()
-            flush_list()
-            continue
-
-        # Horizontal separators
-        if re.fullmatch(r"-{3,}|\*{3,}|_{3,}", line):
-            flush_paragraph()
-            flush_list()
-            story.append(Spacer(1, 5))
-            continue
-
-        # Markdown headings
-        heading_match = re.match(r"^(#{1,4})\s+(.*)", line)
-
-        if heading_match:
-            flush_paragraph()
-            flush_list()
-
-            heading_text = html.escape(heading_match.group(2))
-
-            story.append(Paragraph(
-                heading_text,
-                heading_style
-            ))
-
-            story.append(Spacer(1, 4))
-            continue
-
-        # Bullet lists
-        bullet_match = re.match(r"^[-*]\s+(.*)", line)
-
-        if bullet_match:
-            flush_paragraph()
-            list_items.append(bullet_match.group(1))
-            list_type = "bullet"
-            continue
-
-        # Numbered lists
-        number_match = re.match(r"^\d+\.\s+(.*)", line)
-
-        if number_match:
-            flush_paragraph()
-            list_items.append(number_match.group(1))
-            list_type = "number"
-            continue
-
-        # Ordinary paragraph
-        flush_list()
-        paragraph_lines.append(line)
-
-    flush_paragraph()
-    flush_list()
-
-
-# ============================================
-# PDF REPORT DOWNLOAD
-# ============================================
 
 @app.route("/download-report/pdf", methods=["POST"])
 def download_pdf_report():
+    data = get_report_data()
 
-    data = request.get_json(silent=True)
-
-    if not isinstance(data, dict) or not data:
+    if data is None:
         return jsonify({
             "success": False,
-            "error": "No testing results were provided."
+            "error": "Valid test results are required to create a report."
         }), 400
 
-    try:
+    buffer = io.BytesIO()
 
-        pdf_buffer = io.BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=18 * mm
+    )
 
-        document = SimpleDocTemplate(
-            pdf_buffer,
-            pagesize=A4,
-            rightMargin=18 * mm,
-            leftMargin=18 * mm,
-            topMargin=18 * mm,
-            bottomMargin=20 * mm,
-            title="AI API Bug Hunter Report",
-            author="AI API Bug Hunter"
-        )
+    styles = getSampleStyleSheet()
 
-        styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "ReportTitle",
+        parent=styles["Title"],
+        fontSize=20,
+        leading=25,
+        textColor=colors.HexColor("#6045C5"),
+        alignment=TA_CENTER,
+        spaceAfter=8
+    )
 
-        # ------------------------------------
-        # PDF STYLES
-        # ------------------------------------
+    heading_style = ParagraphStyle(
+        "ReportHeading",
+        parent=styles["Heading2"],
+        fontSize=13,
+        leading=17,
+        textColor=colors.HexColor("#6045C5"),
+        spaceBefore=12,
+        spaceAfter=7
+    )
 
-        gold = colors.HexColor("#B8955B")
-        dark_gold = colors.HexColor("#9B793F")
-        light_background = colors.HexColor("#F5F2EB")
-        grid_color = colors.HexColor("#D0CBC1")
+    normal_style = styles["BodyText"]
 
-        styles.add(ParagraphStyle(
-            name="ReportTitleCustom",
-            parent=styles["Title"],
-            fontSize=21,
-            leading=26,
-            alignment=1,
-            textColor=gold,
-            spaceAfter=8
-        ))
+    story = []
 
-        styles.add(ParagraphStyle(
-            name="ReportSubtitle",
-            parent=styles["Heading2"],
-            fontSize=12,
-            leading=16,
-            alignment=1,
-            textColor=colors.HexColor("#333333"),
-            spaceAfter=10
-        ))
+    story.append(Paragraph("AI API BUG HUNTER", title_style))
+    story.append(Paragraph("API Testing and Analysis Report", styles["Heading2"]))
+    story.append(Spacer(1, 8))
 
-        styles.add(ParagraphStyle(
-            name="SectionHeadingCustom",
-            parent=styles["Heading2"],
-            fontSize=13,
-            leading=17,
-            textColor=dark_gold,
-            spaceBefore=13,
-            spaceAfter=8,
-            keepWithNext=True
-        ))
+    generated = datetime.now().strftime("%d %B %Y, %I:%M %p")
 
-        styles.add(ParagraphStyle(
-            name="TableHeaderCustom",
-            parent=styles["BodyText"],
-            fontSize=8,
-            leading=11,
-            textColor=colors.white,
-            fontName="Helvetica-Bold"
-        ))
+    story.append(Paragraph(
+        f"<b>Report generated:</b> {generated}",
+        normal_style
+    ))
 
-        styles.add(ParagraphStyle(
-            name="TableCellCustom",
-            parent=styles["BodyText"],
-            fontSize=8,
-            leading=11,
-            textColor=colors.HexColor("#242424"),
-            splitLongWords=1
-        ))
+    story.append(Spacer(1, 12))
 
-        styles.add(ParagraphStyle(
-            name="ReportBodyCustom",
-            parent=styles["BodyText"],
-            fontSize=9,
-            leading=13,
-            spaceAfter=5,
-            splitLongWords=1
-        ))
+    status = str(data.get("testing_status", "Not available"))
+    status_code = str(data.get("status_code", "N/A"))
+    method = str(data.get("method", "N/A"))
+    url = str(data.get("url", "N/A"))
+    response_time = str(data.get("response_time_ms", "N/A"))
+    response_size = str(data.get("response_size_bytes", "N/A"))
 
-        styles.add(ParagraphStyle(
-            name="ReportCodeCustom",
-            parent=styles["BodyText"],
-            fontName="Courier",
-            fontSize=7,
-            leading=9,
-            leftIndent=5,
-            rightIndent=5,
-            wordWrap="CJK",
-            splitLongWords=1
-        ))
+    summary = [
+        ["Test Detail", "Result"],
+        ["API URL", url],
+        ["HTTP Method", method],
+        ["Testing Status", status],
+        ["HTTP Status Code", status_code],
+        ["Response Time", f"{response_time} ms"],
+        ["Response Size", f"{response_size} bytes"]
+    ]
 
-        styles.add(ParagraphStyle(
-            name="AIHeading",
-            parent=styles["Heading3"],
-            fontSize=10,
-            leading=14,
-            textColor=dark_gold,
-            spaceBefore=8,
-            spaceAfter=5,
-            keepWithNext=True
-        ))
+    summary_table = Table(summary, colWidths=[45 * mm, 125 * mm])
 
-        styles.add(ParagraphStyle(
-            name="AIBody",
-            parent=styles["BodyText"],
-            fontSize=9,
-            leading=13,
-            spaceAfter=5,
-            splitLongWords=1
-        ))
+    summary_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#6045C5")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DDDAE8")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("PADDING", (0, 0), (-1, -1), 7),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [
+            colors.white,
+            colors.HexColor("#F7F5FC")
+        ])
+    ]))
 
-        story = []
+    story.append(summary_table)
 
-        # ------------------------------------
-        # REPORT TITLE
-        # ------------------------------------
+    bug_results = data.get("bug_detection", {})
 
-        story.append(Paragraph(
-            "AI API BUG HUNTER",
-            styles["ReportTitleCustom"]
-        ))
+    story.append(Paragraph("Bug Detection Summary", heading_style))
 
-        story.append(Paragraph(
-            "API Testing and Bug Detection Report",
-            styles["ReportSubtitle"]
-        ))
+    counts = [
+        ["Total Checks", str(bug_results.get("total_checks", 0))],
+        ["Passed Checks", str(bug_results.get("passed_checks", 0))],
+        ["Failed Checks", str(bug_results.get("failed_checks", 0))],
+        ["Issues Detected", str(bug_results.get("issue_count", 0))]
+    ]
 
-        story.append(Paragraph(
-            "Generated on: " +
-            datetime.now().strftime("%d-%m-%Y %H:%M:%S"),
-            styles["ReportBodyCustom"]
-        ))
+    counts_table = Table(
+        [["Metric", "Count"]] + counts,
+        colWidths=[85 * mm, 85 * mm]
+    )
 
-        story.append(Spacer(1, 10))
+    counts_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#6045C5")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DDDAE8")),
+        ("PADDING", (0, 0), (-1, -1), 7)
+    ]))
 
-        bug_detection = data.get("bug_detection") or {}
+    story.append(counts_table)
 
-        # ------------------------------------
-        # 1. TESTING SUMMARY
-        # ------------------------------------
+    story.append(Paragraph("Validation Checks", heading_style))
 
-        story.append(Paragraph(
-            "1. Testing Summary",
-            styles["SectionHeadingCustom"]
-        ))
+    checks = bug_results.get("checks", [])
 
-        summary_data = [
-            [
-                Paragraph("Parameter", styles["TableHeaderCustom"]),
-                Paragraph("Result", styles["TableHeaderCustom"])
-            ],
-            ["Testing Status", str(data.get("testing_status", "N/A"))],
-            ["HTTP Status Code", str(data.get("status_code", "N/A"))],
-            [
-                "Response Time",
-                str(data.get("response_time_ms", "N/A")) + " ms"
-            ],
-            [
-                "Response Size",
-                str(data.get("response_size_bytes", "N/A")) + " bytes"
-            ],
-            [
-                "Total Checks",
-                str(bug_detection.get("total_checks", "N/A"))
-            ],
-            [
-                "Passed Checks",
-                str(bug_detection.get("passed_checks", "N/A"))
-            ],
-            [
-                "Failed Checks",
-                str(bug_detection.get("failed_checks", "N/A"))
-            ],
-            [
-                "Issues Detected",
-                str(bug_detection.get("issue_count", "N/A"))
-            ]
-        ]
+    if checks:
+        check_rows = [["Check", "Result", "Details"]]
 
-        summary_table = Table(
-            [
-                row if index == 0 else [
-                    make_paragraph(row[0], styles["TableCellCustom"]),
-                    make_paragraph(row[1], styles["TableCellCustom"])
-                ]
-                for index, row in enumerate(summary_data)
-            ],
-            colWidths=[65 * mm, 95 * mm],
+        for check in checks:
+            check_rows.append([
+                str(check.get("name", "Check")),
+                "Passed" if check.get("passed") else "Failed",
+                str(check.get("message", ""))
+            ])
+
+        check_table = Table(
+            check_rows,
+            colWidths=[42 * mm, 25 * mm, 103 * mm],
             repeatRows=1
         )
 
-        summary_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), gold),
+        check_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#6045C5")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("GRID", (0, 0), (-1, -1), 0.5, grid_color),
-            ("BACKGROUND", (0, 1), (-1, -1), light_background),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 8),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 7),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 7)
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#DDDAE8")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("PADDING", (0, 0), (-1, -1), 6)
         ]))
 
-        story.append(summary_table)
+        story.append(check_table)
+    else:
+        story.append(Paragraph("No validation checks were returned.", normal_style))
 
-        # ------------------------------------
-        # 2. BUG DETECTION DETAILS
-        # ------------------------------------
+    story.append(Paragraph("Detected Issues", heading_style))
 
+    issues = bug_results.get("issues", [])
+
+    if issues:
+        for index, issue in enumerate(issues, start=1):
+            if isinstance(issue, dict):
+                issue_text = json.dumps(issue, indent=2, default=str)
+            else:
+                issue_text = str(issue)
+
+            story.append(Paragraph(
+                f"<b>Issue {index}</b>",
+                normal_style
+            ))
+            story.append(Preformatted(issue_text, styles["Code"]))
+            story.append(Spacer(1, 5))
+    else:
         story.append(Paragraph(
-            "2. Bug Detection Details",
-            styles["SectionHeadingCustom"]
+            "No issues were detected by the configured validation checks.",
+            normal_style
         ))
 
-        issues = bug_detection.get("issues", [])
+    story.append(Paragraph("API Response Body", heading_style))
 
-        if issues:
-            for index, issue in enumerate(issues, start=1):
+    response_body = json.dumps(
+        data.get("response_body"),
+        indent=2,
+        default=str
+    )
 
-                issue_content = (
-                    f"<b>Issue {index}: "
-                    f"{html.escape(str(issue.get('title', 'Unknown Issue')))}</b>"
-                    f"<br/>Description: "
-                    f"{html.escape(str(issue.get('description', 'N/A')))}"
-                    f"<br/>Severity: "
-                    f"{html.escape(str(issue.get('severity', 'N/A')))}"
-                    f"<br/>Suggested Action: "
-                    f"{html.escape(str(issue.get('suggested_action', 'N/A')))}"
+    story.append(Preformatted(response_body[:12000], styles["Code"]))
+
+    ai_data = data.get("ai_analysis")
+
+    if isinstance(ai_data, dict):
+        story.append(Paragraph("Gemini AI Analysis", heading_style))
+
+        analysis_text = ai_data.get("analysis")
+
+        if analysis_text:
+            for line in str(analysis_text).splitlines():
+                safe_line = (
+                    line.replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
                 )
-
-                story.append(Paragraph(
-                    issue_content,
-                    styles["ReportBodyCustom"]
-                ))
-
-                story.append(Spacer(1, 5))
-
+                if safe_line.strip():
+                    story.append(Paragraph(safe_line, normal_style))
+                else:
+                    story.append(Spacer(1, 4))
         else:
             story.append(Paragraph(
-                "No bugs or issues were detected.",
-                styles["ReportBodyCustom"]
+                ai_data.get("error", "No AI analysis was included."),
+                normal_style
             ))
 
-        # ------------------------------------
-        # 3. VALIDATION CHECKS
-        # ------------------------------------
+    story.append(Spacer(1, 15))
+    story.append(Paragraph(
+        "<b>Conclusion:</b> The testing result is based on the configured "
+        "validation checks and the API response received during this test.",
+        normal_style
+    ))
 
-        story.append(Paragraph(
-            "3. Validation Checks",
-            styles["SectionHeadingCustom"]
-        ))
+    document.build(story)
+    buffer.seek(0)
 
-        checks = bug_detection.get("checks", [])
+    return send_file(
+        buffer,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name="AI_API_Bug_Hunter_Report.pdf"
+    )
 
-        if checks:
 
-            check_rows = [[
-                Paragraph("Check", styles["TableHeaderCustom"]),
-                Paragraph("Result", styles["TableHeaderCustom"]),
-                Paragraph("Message", styles["TableHeaderCustom"])
-            ]]
-
-            for check in checks:
-
-                check_rows.append([
-                    make_paragraph(
-                        check.get("name", "N/A"),
-                        styles["TableCellCustom"]
-                    ),
-                    make_paragraph(
-                        "Passed" if check.get("passed") else "Failed",
-                        styles["TableCellCustom"]
-                    ),
-                    make_paragraph(
-                        check.get("message", "N/A"),
-                        styles["TableCellCustom"]
-                    )
-                ])
-
-            check_table = Table(
-                check_rows,
-                colWidths=[43 * mm, 24 * mm, 93 * mm],
-                repeatRows=1,
-                hAlign="LEFT"
-            )
-
-            check_table.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0), gold),
-                ("GRID", (0, 0), (-1, -1), 0.5, grid_color),
-                ("BACKGROUND", (0, 1), (-1, -1), light_background),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 7),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 7)
-            ]))
-
-            story.append(check_table)
-
-        else:
-            story.append(Paragraph(
-                "No validation check details available.",
-                styles["ReportBodyCustom"]
-            ))
-
-        # ------------------------------------
-        # 4. API RESPONSE DATA
-        # ------------------------------------
-
-        story.append(Paragraph(
-            "4. API Response Data",
-            styles["SectionHeadingCustom"]
-        ))
-
-        response_json = json.dumps(
-            data.get("response_body"),
-            indent=2,
-            ensure_ascii=False
-        )
-
-        story.append(Paragraph(
-            "<font name='Courier'>" +
-            html.escape(response_json).replace("\n", "<br/>") +
-            "</font>",
-            styles["ReportCodeCustom"]
-        ))
-
-        # ------------------------------------
-        # 5. RESPONSE HEADERS
-        # ------------------------------------
-
-        story.append(Paragraph(
-            "5. Response Headers",
-            styles["SectionHeadingCustom"]
-        ))
-
-        headers_json = json.dumps(
-            data.get("response_headers", {}),
-            indent=2,
-            ensure_ascii=False
-        )
-
-        story.append(Paragraph(
-            "<font name='Courier'>" +
-            html.escape(headers_json).replace("\n", "<br/>") +
-            "</font>",
-            styles["ReportCodeCustom"]
-        ))
-
-        # ------------------------------------
-        # 6. GEMINI AI ANALYSIS
-        # ------------------------------------
-
-        story.append(Paragraph(
-            "6. Gemini AI Analysis",
-            styles["SectionHeadingCustom"]
-        ))
-
-        ai_analysis = data.get("ai_analysis")
-
-        add_ai_analysis(
-            story,
-            ai_analysis,
-            styles
-        )
-
-        # ------------------------------------
-        # 7. CONCLUSION
-        # ------------------------------------
-
-        story.append(Paragraph(
-            "7. Conclusion",
-            styles["SectionHeadingCustom"]
-        ))
-
-        testing_status = data.get("testing_status", "Not Available")
-
-        conclusion = (
-            "The API testing process completed successfully. "
-            "The API response was collected and evaluated using "
-            "the configured validation checks. "
-            f"Overall testing status: {testing_status}."
-        )
-
-        story.append(Paragraph(
-            html.escape(conclusion),
-            styles["ReportBodyCustom"]
-        ))
-
-        story.append(Spacer(1, 15))
-
-        # ------------------------------------
-        # BUILD PDF
-        # ------------------------------------
-
-        def add_footer(canvas, doc):
-            canvas.saveState()
-
-            canvas.setStrokeColor(gold)
-            canvas.setLineWidth(0.5)
-            canvas.line(
-                18 * mm,
-                15 * mm,
-                A4[0] - 18 * mm,
-                15 * mm
-            )
-
-            canvas.setFont("Helvetica", 8)
-            canvas.setFillColor(colors.HexColor("#777777"))
-
-            canvas.drawString(
-                18 * mm,
-                10 * mm,
-                "AI API Bug Hunter | Intelligent API Testing System"
-            )
-
-            canvas.drawRightString(
-                A4[0] - 18 * mm,
-                10 * mm,
-                f"Page {doc.page}"
-            )
-
-            canvas.restoreState()
-
-        document.build(
-            story,
-            onFirstPage=add_footer,
-            onLaterPages=add_footer
-        )
-
-        pdf_buffer.seek(0)
-
-        return send_file(
-            pdf_buffer,
-            mimetype="application/pdf",
-            as_attachment=True,
-            download_name="API_Bug_Hunter_Report.pdf"
-        )
-
-    except Exception as error:
-
-        app.logger.exception("PDF report generation failed")
-
+@app.errorhandler(404)
+def page_not_found(error):
+    if request.path.startswith("/"):
         return jsonify({
             "success": False,
-            "error": f"PDF report generation failed: {str(error)}"
-        }), 500
+            "error": "The requested page or API route was not found."
+        }), 404
 
+    return "Page not found", 404
 
-# ============================================
-# RUN FLASK APPLICATION
-# ============================================
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=True
+    )
