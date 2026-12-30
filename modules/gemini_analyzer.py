@@ -1,6 +1,7 @@
 
 import os
 import json
+import time
 from google import genai
 from dotenv import load_dotenv
 
@@ -26,10 +27,9 @@ def analyze_bugs(
     if client is None:
         return {
             "success": False,
-            "error": "Gemini API key is missing. Check your .env file."
+            "error": "Gemini API key is missing. Check the GEMINI_API_KEY environment variable in Render."
         }
 
-    # Determine test status from bug detection results
     issue_count = bug_results.get("issue_count", 0)
 
     if testing_status is None:
@@ -61,7 +61,7 @@ IF THE TEST PASSED:
 - Describe the available response data and structure.
 - Explain the response time.
 - Mention that no issues were detected by the configured checks.
-- Provide a few useful observations.
+- Provide useful observations.
 - Do not invent bugs or unnecessary fixes.
 - State that no fix is currently required.
 
@@ -86,37 +86,92 @@ RULES:
 - Use simple, professional English.
 - Base conclusions only on the supplied information.
 - Never invent errors, causes or response fields.
-- Distinguish HTTP status from the overall testing status.
-- A successful HTTP response does not automatically mean
-  every configured validation check passed.
+- Distinguish HTTP status from overall testing status.
+- A successful HTTP response does not automatically mean every configured validation check passed.
 - Do not recommend changing a working API unnecessarily.
-- If the test passed, clearly explain its successful behaviour.
-- If the test failed, focus on the actual detected problems.
+- If the test passed, explain its successful behaviour.
+- If the test failed, focus on actual detected problems.
 """
 
-    try:
+    # Try the primary model and then a fallback model
+    models = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash"
+    ]
 
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt
-        )
+    errors = []
 
-        if not response.text:
-            return {
-                "success": False,
-                "error": "Gemini returned an empty response."
-            }
+    for model in models:
 
-        return {
-            "success": True,
-            "analysis": response.text
-        }
+        # Retry temporary server errors
+        for attempt in range(2):
 
-    except Exception as error:
+            try:
+                print(
+                    f"Gemini analysis: trying {model}, "
+                    f"attempt {attempt + 1}"
+                )
 
-        print("Gemini AI Error:", str(error))
+                response = client.models.generate_content(
+                    model=model,
+                    contents=prompt
+                )
 
-        return {
-            "success": False,
-            "error": "Gemini analysis failed. Check your API configuration."
-        }
+                analysis_text = response.text
+
+                if not analysis_text:
+                    raise ValueError(
+                        "Gemini returned an empty response."
+                    )
+
+                print(f"Gemini analysis successful using {model}")
+
+                return {
+                    "success": True,
+                    "analysis": analysis_text,
+                    "model": model
+                }
+
+            except Exception as error:
+
+                error_message = str(error)
+
+                print(
+                    f"Gemini error with {model}: "
+                    f"{error_message}"
+                )
+
+                errors.append(
+                    f"{model}: {error_message}"
+                )
+
+                temporary_errors = [
+                    "429",
+                    "500",
+                    "502",
+                    "503",
+                    "504",
+                    "UNAVAILABLE",
+                    "RESOURCE_EXHAUSTED",
+                    "INTERNAL"
+                ]
+
+                is_temporary = any(
+                    item in error_message.upper()
+                    for item in temporary_errors
+                )
+
+                if is_temporary and attempt == 0:
+                    time.sleep(2)
+                    continue
+
+                break
+
+    return {
+        "success": False,
+        "error": (
+            "Gemini AI could not complete the analysis. "
+            "Both available models failed. Please try again later."
+        ),
+        "details": errors
+    }
