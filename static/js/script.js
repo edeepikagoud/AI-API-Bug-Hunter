@@ -1,4 +1,3 @@
-
 document.addEventListener("DOMContentLoaded", function () {
 
     // ==========================================
@@ -162,19 +161,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
         console.log("Launch Platform clicked.");
 
-        // Hide the intro screen reliably.
         introScreen.classList.add("hide");
         introScreen.style.opacity = "0";
         introScreen.style.visibility = "hidden";
         introScreen.style.pointerEvents = "none";
 
-        // Show the main application.
         mainApp.classList.add("show");
         mainApp.style.display = "flex";
         mainApp.style.visibility = "visible";
         mainApp.style.opacity = "1";
 
-        // Remove intro after transition.
         window.setTimeout(() => {
             introScreen.style.display = "none";
         }, 700);
@@ -314,72 +310,506 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // ==========================================
-    // 8. ANALYSIS DISPLAY
+    // 8. PROFESSIONAL AI ANALYSIS DASHBOARD
     // ==========================================
 
     function displayAnalysis(content) {
 
         if (!aiAnalysis) return;
 
-        const lines = String(content || "").split("\n");
+        const report = String(content || "").trim();
 
-        let html = "";
-        let inList = false;
+        if (!report) {
+            aiAnalysis.innerHTML = `
+                <div class="ai-empty-state">
+                    <h3>No analysis available</h3>
+                    <p>The AI service did not return any report.</p>
+                </div>
+            `;
+            return;
+        }
+
+        const data = lastTestData || {};
+
+        const statusCode = data.status_code ?? "N/A";
+
+        const responseTime =
+            Number(data.response_time_ms) || 0;
+
+        const passed = isPassed(data);
+
+        const issueCount = countIssues(data);
+
+        const statusClass = passed
+            ? "ai-status-success"
+            : "ai-status-failed";
+
+        const statusLabel = passed
+            ? "PASSED"
+            : "NEEDS ATTENTION";
+
+        // --------------------------------------
+        // Parse Gemini report into sections
+        // --------------------------------------
+
+        const sections = [];
+
+        let currentSection = {
+            title: "AI Diagnosis",
+            lines: []
+        };
+
+        const lines = report.split(/\r?\n/);
 
         lines.forEach(line => {
 
             const trimmed = line.trim();
 
-            if (!trimmed) {
-                if (inList) {
-                    html += "</ul>";
-                    inList = false;
-                }
-                return;
-            }
+            if (!trimmed) return;
 
-            if (/^#{1,3}\s+/.test(trimmed)) {
+            const heading = trimmed
+                .replace(/^#{1,4}\s*/, "")
+                .replace(/\*\*/g, "")
+                .replace(/:$/, "")
+                .trim();
 
-                if (inList) {
-                    html += "</ul>";
-                    inList = false;
-                }
+            const isHeading =
+                /^#{1,4}\s+/.test(trimmed) ||
+                (
+                    trimmed.length < 90 &&
+                    /^[A-Z0-9][A-Z0-9\s/&()_-]*:?$/.test(
+                        heading
+                    ) &&
+                    heading.length > 3
+                );
 
-                html +=
-                    `<h3>${escapeHTML(
-                        trimmed.replace(/^#{1,3}\s+/, "")
-                    )}</h3>`;
+            if (isHeading) {
 
-                return;
-            }
-
-            if (/^[-*]\s+/.test(trimmed)) {
-
-                if (!inList) {
-                    html += "<ul>";
-                    inList = true;
+                if (currentSection.lines.length) {
+                    sections.push(currentSection);
                 }
 
-                html +=
-                    `<li>${escapeHTML(
-                        trimmed.replace(/^[-*]\s+/, "")
-                    )}</li>`;
+                currentSection = {
+                    title: heading,
+                    lines: []
+                };
 
-                return;
+            } else {
+
+                currentSection.lines.push(trimmed);
+
             }
-
-            if (inList) {
-                html += "</ul>";
-                inList = false;
-            }
-
-            html += `<p>${escapeHTML(trimmed)}</p>`;
         });
 
-        if (inList) html += "</ul>";
+        if (currentSection.lines.length) {
+            sections.push(currentSection);
+        }
 
-        aiAnalysis.innerHTML =
-            html || "<p>No analysis content was returned.</p>";
+        if (!sections.length) {
+            sections.push({
+                title: "AI Diagnosis",
+                lines: [report]
+            });
+        }
+
+        // --------------------------------------
+        // Convert section content into HTML
+        // --------------------------------------
+
+        function formatSectionLines(sectionLines) {
+
+            let output = "";
+            let listOpen = false;
+
+            sectionLines.forEach(line => {
+
+                const trimmed = line.trim();
+
+                const isBullet =
+                    /^[-*•]\s+/.test(trimmed) ||
+                    /^\d+[\.)]\s+/.test(trimmed);
+
+                if (isBullet) {
+
+                    if (!listOpen) {
+                        output += '<ul class="ai-report-list">';
+                        listOpen = true;
+                    }
+
+                    const cleanLine = trimmed
+                        .replace(/^[-*•]\s+/, "")
+                        .replace(/^\d+[\.)]\s+/, "");
+
+                    output += `
+                        <li>${escapeHTML(cleanLine)}</li>
+                    `;
+
+                } else {
+
+                    if (listOpen) {
+                        output += "</ul>";
+                        listOpen = false;
+                    }
+
+                    output += `
+                        <p>${escapeHTML(trimmed)}</p>
+                    `;
+                }
+            });
+
+            if (listOpen) {
+                output += "</ul>";
+            }
+
+            return output;
+        }
+
+        // --------------------------------------
+        // Identify diagnosis and recommendations
+        // --------------------------------------
+
+        function matchesSection(title, keywords) {
+
+            const value = title.toLowerCase();
+
+            return keywords.some(keyword =>
+                value.includes(keyword)
+            );
+        }
+
+        const diagnosisKeywords = [
+            "diagnosis",
+            "analysis",
+            "explanation",
+            "overall result",
+            "root cause",
+            "problem"
+        ];
+
+        const recommendationKeywords = [
+            "recommendation",
+            "solution",
+            "suggestion",
+            "fix",
+            "verification",
+            "next step",
+            "action"
+        ];
+
+        const diagnosisSections = sections.filter(section =>
+            matchesSection(section.title, diagnosisKeywords)
+        );
+
+        const recommendationSections = sections.filter(section =>
+            matchesSection(section.title, recommendationKeywords)
+        );
+
+        const otherSections = sections.filter(section =>
+            !diagnosisSections.includes(section) &&
+            !recommendationSections.includes(section)
+        );
+
+        const diagnosisContent = diagnosisSections.length
+            ? diagnosisSections.map(section =>
+                formatSectionLines(section.lines)
+            ).join("")
+            : formatSectionLines(
+                sections[0]?.lines || []
+            );
+
+        const recommendationContent = recommendationSections.length
+            ? recommendationSections.map(section => `
+                <div class="ai-recommendation-section">
+                    <h4>${escapeHTML(section.title)}</h4>
+                    ${formatSectionLines(section.lines)}
+                </div>
+            `).join("")
+            : `
+                <p>
+                    Review the complete AI report below for
+                    suggested improvements and verification steps.
+                </p>
+            `;
+
+        // --------------------------------------
+        // Build professional dashboard
+        // --------------------------------------
+
+        const dashboardHTML = `
+
+            <div class="ai-dashboard">
+
+                <!-- HEADER -->
+
+                <div class="ai-dashboard-header">
+
+                    <div>
+                        <span class="ai-eyebrow">
+                            INTELLIGENT DIAGNOSTICS
+                        </span>
+
+                        <h2>AI Analysis Overview</h2>
+
+                        <p>
+                            Intelligent insights from your latest
+                            API test.
+                        </p>
+                    </div>
+
+                    <span class="ai-status-badge ${statusClass}">
+                        ${statusLabel}
+                    </span>
+
+                </div>
+
+
+                <!-- SUMMARY CARDS -->
+
+                <div class="ai-summary-grid">
+
+                    <div class="ai-summary-card">
+
+                        <div class="ai-card-icon purple">
+                            <i class="fa-solid fa-flask"></i>
+                        </div>
+
+                        <div class="ai-card-label">
+                            TEST RESULT
+                        </div>
+
+                        <div class="ai-card-value">
+                            ${passed ? "Passed" : "Failed"}
+                        </div>
+
+                        <div class="ai-card-description">
+                            Latest API test status
+                        </div>
+
+                    </div>
+
+
+                    <div class="ai-summary-card">
+
+                        <div class="ai-card-icon blue">
+                            <i class="fa-solid fa-server"></i>
+                        </div>
+
+                        <div class="ai-card-label">
+                            HTTP STATUS
+                        </div>
+
+                        <div class="ai-card-value">
+                            ${escapeHTML(statusCode)}
+                        </div>
+
+                        <div class="ai-card-description">
+                            Server response code
+                        </div>
+
+                    </div>
+
+
+                    <div class="ai-summary-card">
+
+                        <div class="ai-card-icon orange">
+                            <i class="fa-solid fa-stopwatch"></i>
+                        </div>
+
+                        <div class="ai-card-label">
+                            RESPONSE TIME
+                        </div>
+
+                        <div class="ai-card-value">
+                            ${responseTime} ms
+                        </div>
+
+                        <div class="ai-card-description">
+                            API response duration
+                        </div>
+
+                    </div>
+
+
+                    <div class="ai-summary-card">
+
+                        <div class="ai-card-icon red">
+                            <i class="fa-solid fa-bug"></i>
+                        </div>
+
+                        <div class="ai-card-label">
+                            DETECTED ISSUES
+                        </div>
+
+                        <div class="ai-card-value">
+                            ${issueCount}
+                        </div>
+
+                        <div class="ai-card-description">
+                            Issues identified by testing
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- AI DIAGNOSIS -->
+
+                <div class="ai-section-card">
+
+                    <div class="ai-section-heading">
+
+                        <span class="ai-heading-icon">
+                            <i class="fa-solid fa-brain"></i>
+                        </span>
+
+                        <div>
+                            <h3>AI Diagnosis</h3>
+                            <p>
+                                Understanding your API test results
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="ai-diagnosis-box">
+                        ${diagnosisContent}
+                    </div>
+
+                </div>
+
+
+                <!-- RECOMMENDATIONS -->
+
+                <div class="ai-section-card">
+
+                    <div class="ai-section-heading">
+
+                        <span class="ai-heading-icon green">
+                            <i class="fa-solid fa-lightbulb"></i>
+                        </span>
+
+                        <div>
+                            <h3>Recommendations & Solutions</h3>
+                            <p>
+                                Suggested actions based on the AI report
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="ai-recommendation-content">
+                        ${recommendationContent}
+                    </div>
+
+                </div>
+
+
+                <!-- ADDITIONAL ANALYSIS -->
+
+                ${otherSections.length ? `
+
+                    <div class="ai-section-card">
+
+                        <div class="ai-section-heading">
+
+                            <span class="ai-heading-icon">
+                                <i class="fa-solid fa-chart-line"></i>
+                            </span>
+
+                            <div>
+                                <h3>Additional Findings</h3>
+                                <p>
+                                    Other observations from Gemini
+                                </p>
+                            </div>
+
+                        </div>
+
+                        <div class="ai-additional-findings">
+
+                            ${otherSections.map(section => `
+
+                                <div class="ai-finding-item">
+
+                                    <h4>
+                                        ${escapeHTML(section.title)}
+                                    </h4>
+
+                                    ${formatSectionLines(section.lines)}
+
+                                </div>
+
+                            `).join("")}
+
+                        </div>
+
+                    </div>
+
+                ` : ""}
+
+
+                <!-- COMPLETE REPORT -->
+
+                <div class="ai-section-card">
+
+                    <div class="ai-section-heading">
+
+                        <span class="ai-heading-icon">
+                            <i class="fa-solid fa-file-lines"></i>
+                        </span>
+
+                        <div>
+                            <h3>Complete AI Report</h3>
+                            <p>
+                                View the full response generated by Gemini
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <details class="ai-detailed-report">
+
+                        <summary>
+                            <i class="fa-solid fa-chevron-down"></i>
+                            View complete Gemini analysis
+                        </summary>
+
+                        <div class="ai-detailed-content">
+                            ${sections.map(section => `
+
+                                <div class="ai-full-report-section">
+
+                                    <h3>
+                                        ${escapeHTML(section.title)}
+                                    </h3>
+
+                                    ${formatSectionLines(section.lines)}
+
+                                </div>
+
+                            `).join("")}
+                        </div>
+
+                    </details>
+
+                </div>
+
+                <div class="ai-footer-note">
+
+                    <i class="fa-solid fa-shield-halved"></i>
+
+                    <span>
+                        AI-generated insights are recommendations.
+                        Verify suggested changes before applying them.
+                    </span>
+
+                </div>
+
+            </div>
+        `;
+
+        aiAnalysis.innerHTML = dashboardHTML;
     }
 
     // ==========================================
@@ -1057,12 +1487,10 @@ document.addEventListener("DOMContentLoaded", function () {
                     );
                 }
 
-                // Save actual backend response.
                 const record = saveHistory(data);
 
                 lastTestData = record;
 
-                // Update results.
                 if (statusResult) {
                     statusResult.textContent =
                         data.status_code ?? "N/A";
@@ -1212,7 +1640,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
             try {
 
-                // Send the full test context to the backend.
                 const payload = {
 
                     bug_detection:
@@ -1263,7 +1690,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     );
                 }
 
-                // Support the backend response structure.
                 const result =
                     data.ai_analysis ||
                     data.analysis_result ||
@@ -1290,7 +1716,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 displayAnalysis(lastAiAnalysis);
 
-                // Save AI analysis with the corresponding history record.
                 const historyRecord = history.find(
                     item => item.id === lastTestData.id
                 );
