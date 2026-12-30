@@ -2342,3 +2342,57 @@ button:disabled {
         font-size: 20px;
     }
 }
+
+/* ==========================================
+   AI ANALYSIS - HIGHLIGHTED HEADINGS
+========================================== */
+
+/* Main AI analysis headings */
+.ai-dashboard h2,
+.ai-dashboard h3,
+.ai-section-heading {
+    color: #4935a5 !important;
+    font-weight: 800 !important;
+}
+
+/* Section heading appearance */
+.ai-section-heading {
+    font-size: 17px !important;
+    padding: 12px 15px;
+    margin-bottom: 18px;
+    background: linear-gradient(90deg, #eee9ff, #faf8ff);
+    border-left: 4px solid #8060e9;
+    border-radius: 7px;
+}
+
+/* Detailed report headings */
+.ai-detailed-content h2,
+.ai-detailed-content h3,
+.ai-detailed-content h4 {
+    color: #593bb5 !important;
+    font-weight: 800 !important;
+    padding: 10px 12px;
+    margin: 18px 0 12px;
+    background: #f2efff;
+    border-left: 4px solid #8060e9;
+    border-radius: 6px;
+}
+
+/* Important bold text */
+.ai-dashboard strong,
+.ai-detailed-content strong {
+    color: #4935a5;
+    font-weight: 800;
+}
+
+/* Better paragraph readability */
+.ai-detailed-content p {
+    line-height: 1.9;
+    margin-bottom: 12px;
+}
+
+/* Better list spacing */
+.ai-detailed-content li {
+    margin-bottom: 10px;
+    line-height: 1.8;
+}
