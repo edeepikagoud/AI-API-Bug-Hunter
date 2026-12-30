@@ -1,13 +1,12 @@
 
 document.addEventListener("DOMContentLoaded", function () {
 
-    // ==========================================
-    // 1. ELEMENT REFERENCES
-    // ==========================================
+    // =====================================
+    // 1. GET HTML ELEMENTS
+    // =====================================
 
     const introScreen = document.getElementById("introScreen");
     const mainApp = document.getElementById("mainApp");
-
     const launchButton = document.getElementById("launchButton");
     const skipButton = document.getElementById("skipButton");
 
@@ -25,14 +24,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const testButton = document.getElementById("testButton");
     const clearButton = document.getElementById("clearButton");
-
     const loadingMessage = document.getElementById("loadingMessage");
-    const testingStage = document.getElementById("testingStage");
 
+    const testingStage = document.getElementById("testingStage");
     const statusResult = document.getElementById("statusResult");
     const timeResult = document.getElementById("timeResult");
     const testResult = document.getElementById("testResult");
     const responseOutput = document.getElementById("responseOutput");
+    const bugDetectionContent =
+        document.getElementById("bugDetectionContent");
 
     const aiButton = document.getElementById("aiButton");
     const aiAnalysis = document.getElementById("aiAnalysis");
@@ -42,40 +42,41 @@ document.addEventListener("DOMContentLoaded", function () {
     const reportMessage = document.getElementById("reportMessage");
 
     const historyList = document.getElementById("historyList");
-    const clearHistoryButton = document.getElementById("clearHistoryButton");
+    const clearHistoryButton =
+        document.getElementById("clearHistoryButton");
 
-    const latencyThreshold = document.getElementById("latencyThreshold");
-    const saveSettingsButton = document.getElementById("saveSettingsButton");
-    const settingsMessage = document.getElementById("settingsMessage");
+    const latencyThreshold =
+        document.getElementById("latencyThreshold");
+
+    const saveSettingsButton =
+        document.getElementById("saveSettingsButton");
+
+    const settingsMessage =
+        document.getElementById("settingsMessage");
 
 
-    // ==========================================
+    // =====================================
     // 2. APPLICATION STATE
-    // ==========================================
+    // =====================================
 
     let lastTestData = null;
     let lastAiAnalysis = null;
+
     let isTesting = false;
     let isAnalyzing = false;
 
+    let testHistory = [];
+
     const HISTORY_KEY = "apiBugHunterHistory";
-    const SETTINGS_KEY = "apiBugHunterThreshold";
-
-    let history = [];
-
-    try {
-        const savedHistory = JSON.parse(localStorage.getItem(HISTORY_KEY));
-        history = Array.isArray(savedHistory) ? savedHistory : [];
-    } catch (error) {
-        history = [];
-    }
+    const SETTINGS_KEY = "apiBugHunterSettings";
 
 
-    // ==========================================
-    // 3. CINEMATIC INTRO
-    // ==========================================
+    // =====================================
+    // 3. INTRO SCREEN
+    // =====================================
 
     function launchPlatform() {
+
         if (introScreen) {
             introScreen.classList.add("hide");
         }
@@ -83,6 +84,8 @@ document.addEventListener("DOMContentLoaded", function () {
         if (mainApp) {
             mainApp.classList.add("show");
         }
+
+        showPage("dashboard");
     }
 
     if (launchButton) {
@@ -94,25 +97,28 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
 
-    // ==========================================
-    // 4. DATE
-    // ==========================================
+    // =====================================
+    // 4. DATE DISPLAY
+    // =====================================
 
     if (currentDate) {
-        currentDate.textContent = new Date().toLocaleDateString(
+
+        const today = new Date();
+
+        currentDate.textContent = today.toLocaleDateString(
             "en-IN",
             {
-                day: "2-digit",
-                month: "short",
+                day: "numeric",
+                month: "long",
                 year: "numeric"
             }
         );
     }
 
 
-    // ==========================================
-    // 5. NAVIGATION
-    // ==========================================
+    // =====================================
+    // 5. PAGE NAVIGATION
+    // =====================================
 
     const navItems = document.querySelectorAll(".nav-item");
     const pages = document.querySelectorAll(".page");
@@ -128,9 +134,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function showPage(pageName) {
 
-        const targetPage = document.getElementById("page-" + pageName);
+        const targetPage =
+            document.getElementById("page-" + pageName);
 
         if (!targetPage) {
+            console.error("Page not found:", pageName);
             return;
         }
 
@@ -141,14 +149,17 @@ document.addEventListener("DOMContentLoaded", function () {
         targetPage.classList.add("active");
 
         navItems.forEach(item => {
+
             item.classList.toggle(
                 "active",
                 item.dataset.page === pageName
             );
+
         });
 
         if (pageTitle) {
-            pageTitle.textContent = pageNames[pageName] || "Dashboard";
+            pageTitle.textContent =
+                pageNames[pageName] || "Dashboard";
         }
 
         if (sidebar) {
@@ -163,6 +174,10 @@ document.addEventListener("DOMContentLoaded", function () {
             renderHistory();
         }
 
+        if (pageName === "reports") {
+            updateReportButtons();
+        }
+
         window.scrollTo({
             top: 0,
             behavior: "smooth"
@@ -170,746 +185,636 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     navItems.forEach(item => {
+
         item.addEventListener("click", function () {
-            showPage(this.dataset.page);
+
+            const pageName = this.dataset.page;
+
+            if (pageName) {
+                showPage(pageName);
+            }
+
         });
+
     });
 
     document.querySelectorAll("[data-go]").forEach(button => {
+
         button.addEventListener("click", function () {
+
             showPage(this.dataset.go);
+
         });
+
     });
 
-    if (menuToggle && sidebar) {
+
+    // =====================================
+    // 6. MOBILE SIDEBAR
+    // =====================================
+
+    if (menuToggle) {
+
         menuToggle.addEventListener("click", function () {
-            sidebar.classList.toggle("open");
+
+            if (sidebar) {
+                sidebar.classList.toggle("open");
+            }
+
         });
+
     }
 
-    if (closeSidebar && sidebar) {
+    if (closeSidebar) {
+
         closeSidebar.addEventListener("click", function () {
-            sidebar.classList.remove("open");
+
+            if (sidebar) {
+                sidebar.classList.remove("open");
+            }
+
         });
+
     }
 
 
-    // ==========================================
-    // 6. HTTP METHOD BODY VISIBILITY
-    // ==========================================
+    // =====================================
+    // 7. REQUEST METHOD VISIBILITY
+    // =====================================
 
     function updateBodyVisibility() {
 
-        if (!method || !bodyContainer) {
-            return;
-        }
+        if (!method || !bodyContainer) return;
 
         const selectedMethod = method.value.toUpperCase();
 
         if (
             selectedMethod === "POST" ||
-            selectedMethod === "PUT"
+            selectedMethod === "PUT" ||
+            selectedMethod === "PATCH"
         ) {
+
             bodyContainer.style.display = "block";
+
         } else {
+
             bodyContainer.style.display = "none";
+
         }
     }
 
     if (method) {
-        method.addEventListener("change", updateBodyVisibility);
-        updateBodyVisibility();
+
+        method.addEventListener(
+            "change",
+            updateBodyVisibility
+        );
+
     }
 
 
-    // ==========================================
-    // 7. RESPONSE HELPERS
-    // ==========================================
-
-    async function readJson(response) {
-
-        const text = await response.text();
-
-        try {
-            return JSON.parse(text);
-        } catch (error) {
-            return {
-                success: false,
-                error: text || "The server returned an empty response."
-            };
-        }
-    }
-
-    function safeText(value) {
-        return String(value ?? "");
-    }
-
-    function formatResponse(value) {
-
-        if (typeof value === "string") {
-            try {
-                return JSON.stringify(JSON.parse(value), null, 2);
-            } catch (error) {
-                return value;
-            }
-        }
-
-        return JSON.stringify(value, null, 2);
-    }
-
-    function showMessage(element, message, isError = false) {
-
-        if (!element) {
-            return;
-        }
-
-        element.textContent = message;
-        element.style.color = isError ? "#df6478" : "#8060e9";
-    }
-
-
-    // ==========================================
-    // 8. AI ANALYSIS DISPLAY
-    // ==========================================
+    // =====================================
+    // 8. HELPER FUNCTIONS
+    // =====================================
 
     function escapeHTML(value) {
 
-        return String(value).replace(/[&<>"']/g, character => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        })[character]);
+        return String(value ?? "").replace(
+            /[&<>"']/g,
+            function (character) {
+
+                const entities = {
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#039;"
+                };
+
+                return entities[character];
+
+            }
+        );
+
     }
 
-    function displayAnalysis(text) {
+    function formatResponse(data) {
 
-        if (!aiAnalysis) {
+        if (data === null || data === undefined) {
+            return "No response data available.";
+        }
+
+        if (typeof data === "string") {
+            return data;
+        }
+
+        try {
+
+            return JSON.stringify(data, null, 4);
+
+        } catch (error) {
+
+            return String(data);
+
+        }
+    }
+
+    function readJson(text) {
+
+        try {
+
+            return JSON.parse(text);
+
+        } catch (error) {
+
+            return null;
+
+        }
+
+    }
+
+    function showMessage(element, message, type = "success") {
+
+        if (!element) return;
+
+        element.textContent = message;
+        element.className = "message " + type;
+
+    }
+
+
+    // =====================================
+    // 9. BUG DETECTION DISPLAY
+    // =====================================
+
+    function displayBugDetection(bugData) {
+
+        if (!bugDetectionContent) return;
+
+        if (
+            !bugData ||
+            (
+                typeof bugData === "object" &&
+                Object.keys(bugData).length === 0
+            )
+        ) {
+
+            bugDetectionContent.innerHTML = `
+                <div class="empty-state">
+                    <h3>No bug detection results yet</h3>
+                    <p>Run an API test to view detected issues.</p>
+                </div>
+            `;
+
             return;
         }
 
-        const lines = String(text || "").split("\n");
+        let issues = [];
 
-        let html = "";
-        let inList = false;
+        if (Array.isArray(bugData)) {
 
-        lines.forEach(line => {
+            issues = bugData;
 
-            const trimmed = line.trim();
+        } else if (typeof bugData === "object") {
 
-            if (!trimmed) {
-                if (inList) {
-                    html += "</ul>";
-                    inList = false;
-                }
-                return;
+            if (Array.isArray(bugData.issues)) {
+                issues = bugData.issues;
             }
 
-            if (/^#{1,3}\s+/.test(trimmed)) {
-
-                if (inList) {
-                    html += "</ul>";
-                    inList = false;
-                }
-
-                const heading = escapeHTML(
-                    trimmed.replace(/^#{1,3}\s+/, "")
-                );
-
-                html += `<h3>${heading}</h3>`;
-                return;
+            else if (Array.isArray(bugData.detected_issues)) {
+                issues = bugData.detected_issues;
             }
 
-            if (/^[-*]\s+/.test(trimmed)) {
-
-                if (!inList) {
-                    html += "<ul>";
-                    inList = true;
-                }
-
-                html += `<li>${escapeHTML(
-                    trimmed.replace(/^[-*]\s+/, "")
-                )}</li>`;
-
-                return;
+            else if (Array.isArray(bugData.bugs)) {
+                issues = bugData.bugs;
             }
 
-            if (inList) {
-                html += "</ul>";
-                inList = false;
-            }
-
-            html += `<p>${escapeHTML(trimmed)}</p>`;
-        });
-
-        if (inList) {
-            html += "</ul>";
         }
 
-        aiAnalysis.innerHTML = html ||
-            "<p>No analysis content was returned.</p>";
+        if (issues.length > 0) {
+
+            const issueHTML = issues.map((issue, index) => {
+
+                const heading =
+                    typeof issue === "object"
+                        ? issue.title ||
+                          issue.name ||
+                          `Issue ${index + 1}`
+                        : `Issue ${index + 1}`;
+
+                const description =
+                    typeof issue === "string"
+                        ? issue
+                        : issue.description ||
+                          issue.message ||
+                          issue.issue ||
+                          JSON.stringify(issue);
+
+                return `
+                    <div class="bug-item">
+                        <h4>${escapeHTML(heading)}</h4>
+                        <p>${escapeHTML(description)}</p>
+                    </div>
+                `;
+
+            }).join("");
+
+            bugDetectionContent.innerHTML = `
+                <div class="bug-summary">
+                    <h3>${issues.length} issue(s) detected</h3>
+                    ${issueHTML}
+                </div>
+            `;
+
+        } else {
+
+            bugDetectionContent.innerHTML = `
+                <div class="bug-summary">
+                    <h3>Bug Detection Information</h3>
+                    <pre class="response-output">${escapeHTML(
+                        formatResponse(bugData)
+                    )}</pre>
+                </div>
+            `;
+
+        }
+
     }
 
 
-    // ==========================================
-    // 9. HISTORY STORAGE
-    // ==========================================
+    // =====================================
+    // 10. HISTORY STORAGE
+    // =====================================
+
+    function loadHistory() {
+
+        try {
+
+            testHistory = JSON.parse(
+                localStorage.getItem(HISTORY_KEY)
+            ) || [];
+
+        } catch (error) {
+
+            testHistory = [];
+
+        }
+
+    }
 
     function saveHistory(data) {
 
         const record = {
+
             id: Date.now(),
-            date: new Date().toLocaleString("en-IN"),
+
+            date: new Date().toLocaleString(),
 
             url: data.url || "",
+
             method: data.method || "GET",
 
-            testing_status: data.testing_status || "Failed",
+            testing_status:
+                data.testing_status ||
+                data.test_status ||
+                "Unknown",
+
             status_code: data.status_code ?? "N/A",
 
-            response_time_ms: Number(data.response_time_ms) || 0,
-            response_size_bytes: data.response_size_bytes || 0,
+            response_time_ms:
+                data.response_time_ms ?? 0,
 
-            bug_detection: data.bug_detection || {},
-            response_body: data.response_body ?? null,
-            response_headers: data.response_headers || {},
+            response_size_bytes:
+                data.response_size_bytes ?? 0,
+
+            bug_detection:
+                data.bug_detection ?? {},
+
+            response_body:
+                data.response_body ?? data.response ?? null,
+
+            response_headers:
+                data.response_headers ?? {},
+
             is_json: data.is_json ?? false
+
         };
 
-        history.unshift(record);
+        testHistory.unshift(record);
 
-        history = history.slice(0, 50);
+        testHistory = testHistory.slice(0, 100);
 
-        try {
-            localStorage.setItem(
-                HISTORY_KEY,
-                JSON.stringify(history)
-            );
-        } catch (error) {
-            console.error("Could not save test history:", error);
-        }
-
-        return record;
-    }
-
-
-    // ==========================================
-    // 10. TEST STATUS HELPERS
-    // ==========================================
-
-    function isPassed(record) {
-
-        const status = String(
-            record.testing_status || ""
-        ).toLowerCase();
-
-        return (
-            status === "passed" ||
-            status === "pass" ||
-            status === "success"
-        );
-    }
-
-    function countIssues(record) {
-
-        const bugs = record.bug_detection;
-
-        if (!bugs) {
-            return 0;
-        }
-
-        if (typeof bugs === "number") {
-            return bugs;
-        }
-
-        if (Array.isArray(bugs)) {
-            return bugs.length;
-        }
-
-        if (typeof bugs === "object") {
-
-            if (Array.isArray(bugs.issues)) {
-                return bugs.issues.length;
-            }
-
-            if (Array.isArray(bugs.detected_issues)) {
-                return bugs.detected_issues.length;
-            }
-
-            if (typeof bugs.issue_count === "number") {
-                return bugs.issue_count;
-            }
-
-            if (typeof bugs.total_issues === "number") {
-                return bugs.total_issues;
-            }
-
-            if (typeof bugs.has_bug === "boolean") {
-                return bugs.has_bug ? 1 : 0;
-            }
-
-            if (typeof bugs.bug_detected === "boolean") {
-                return bugs.bug_detected ? 1 : 0;
-            }
-        }
-
-        return 0;
-    }
-
-
-    // ==========================================
-    // 11. ANIMATED COUNTERS
-    // ==========================================
-
-    function animateCounter(element, target) {
-
-        if (!element) {
-            return;
-        }
-
-        const finalValue = Number(target) || 0;
-        const duration = 650;
-        const startTime = performance.now();
-
-        function update(now) {
-
-            const progress = Math.min(
-                (now - startTime) / duration,
-                1
-            );
-
-            const eased = 1 - Math.pow(1 - progress, 3);
-
-            element.textContent = Math.round(
-                finalValue * eased
-            ).toLocaleString("en-IN");
-
-            if (progress < 1) {
-                requestAnimationFrame(update);
-            }
-        }
-
-        requestAnimationFrame(update);
-    }
-
-
-    // ==========================================
-    // 12. DASHBOARD ANALYTICS
-    // ==========================================
-
-    function updateAnalytics() {
-
-        const total = history.length;
-
-        const passed = history.filter(isPassed).length;
-        const failed = total - passed;
-
-        const successRate = total
-            ? Math.round((passed / total) * 100)
-            : 0;
-
-        const totalTime = history.reduce(
-            (sum, record) =>
-                sum + (Number(record.response_time_ms) || 0),
-            0
+        localStorage.setItem(
+            HISTORY_KEY,
+            JSON.stringify(testHistory)
         );
 
-        const averageTime = total
-            ? Math.round(totalTime / total)
-            : 0;
+        renderHistory();
 
-        const successDonut = document.getElementById("successDonut");
-        const successRateElement = document.getElementById("successRate");
+    }
 
-        const chartPassed = document.getElementById("chartPassed");
-        const chartFailed = document.getElementById("chartFailed");
 
-        const averageResponseTime =
-            document.getElementById("averageResponseTime");
+    // =====================================
+    // 11. RENDER HISTORY
+    // =====================================
 
-        if (successDonut) {
+    function renderHistory() {
 
-            successDonut.style.background =
-                `conic-gradient(
-                    #20b985 0% ${successRate}%,
-                    #ef6478 ${successRate}% 100%
-                )`;
+        if (!historyList) return;
 
-            if (total === 0) {
-                successDonut.style.background =
-                    "conic-gradient(#eeeaf5 0% 100%)";
-            }
-        }
+        if (testHistory.length === 0) {
 
-        if (successRateElement) {
-            successRateElement.textContent = successRate + "%";
-        }
-
-        if (chartPassed) {
-            chartPassed.textContent = passed;
-        }
-
-        if (chartFailed) {
-            chartFailed.textContent = failed;
-        }
-
-        if (averageResponseTime) {
-            averageResponseTime.textContent = averageTime + " ms";
-        }
-
-        // RESPONSE TIME CHART
-
-        const responseChart = document.getElementById("responseChart");
-
-        if (!responseChart) {
-            return;
-        }
-
-        const recent = history.slice(0, 7).reverse();
-
-        if (!recent.length) {
-
-            responseChart.innerHTML = `
-                <div class="empty-chart">
-                    Run API tests to see response-time analytics.
+            historyList.innerHTML = `
+                <div class="empty-state">
+                    <h3>No testing history</h3>
+                    <p>Your API testing activity will appear here.</p>
                 </div>
             `;
 
             return;
+
         }
 
-        const maximum = Math.max(
-            ...recent.map(record =>
-                Number(record.response_time_ms) || 0
-            ),
-            1
-        );
+        historyList.innerHTML = testHistory.map(record => {
 
-        responseChart.innerHTML = recent.map((record, index) => {
-
-            const time = Number(record.response_time_ms) || 0;
-
-            const height = Math.max(
-                5,
-                (time / maximum) * 100
+            const status = String(
+                record.testing_status || "Unknown"
             );
 
+            const isPassed =
+                status.toLowerCase().includes("pass") ||
+                status.toLowerCase().includes("success");
+
             return `
-                <div class="chart-bar-group"
-                     title="${time} ms">
-                    <div
-                        class="chart-bar"
-                        style="height:${height}px"
-                    ></div>
-                    <span>${index + 1}</span>
+                <div class="history-item">
+
+                    <div class="history-info">
+
+                        <h3>${escapeHTML(record.url)}</h3>
+
+                        <p>
+                            ${escapeHTML(record.method)}
+                            |
+                            ${escapeHTML(record.date)}
+                        </p>
+
+                        <p>
+                            HTTP Status:
+                            ${escapeHTML(record.status_code)}
+                        </p>
+
+                        <p>
+                            Response Time:
+                            ${escapeHTML(record.response_time_ms)} ms
+                        </p>
+
+                    </div>
+
+                    <span class="status-badge ${
+                        isPassed ? "success" : "failed"
+                    }">
+
+                        ${escapeHTML(status)}
+
+                    </span>
+
                 </div>
             `;
 
         }).join("");
+
     }
 
 
-    // ==========================================
-    // 13. UPDATE DASHBOARD
-    // ==========================================
+    // =====================================
+    // 12. DASHBOARD ANALYTICS
+    // =====================================
 
     function updateDashboard() {
 
-        const total = history.length;
+        const totalTests =
+            document.getElementById("totalTests");
 
-        const passed = history.filter(isPassed).length;
-        const failed = total - passed;
+        const passedTests =
+            document.getElementById("passedTests");
 
-        const issues = history.reduce(
-            (sum, record) => sum + countIssues(record),
-            0
-        );
+        const failedTests =
+            document.getElementById("failedTests");
 
-        animateCounter(
-            document.getElementById("totalTests"),
-            total
-        );
+        const totalIssues =
+            document.getElementById("totalIssues");
 
-        animateCounter(
-            document.getElementById("passedTests"),
-            passed
-        );
+        let passed = 0;
+        let failed = 0;
+        let issues = 0;
 
-        animateCounter(
-            document.getElementById("failedTests"),
-            failed
-        );
+        testHistory.forEach(record => {
 
-        animateCounter(
-            document.getElementById("totalIssues"),
-            issues
-        );
+            const status = String(
+                record.testing_status || ""
+            ).toLowerCase();
 
-        updateAnalytics();
+            if (
+                status.includes("pass") ||
+                status.includes("success")
+            ) {
 
-        const dashboardRecent =
-            document.getElementById("dashboardRecent");
+                passed++;
 
-        if (!dashboardRecent) {
-            return;
+            } else {
+
+                failed++;
+
+            }
+
+            const bugs = record.bug_detection;
+
+            if (Array.isArray(bugs)) {
+
+                issues += bugs.length;
+
+            } else if (bugs && typeof bugs === "object") {
+
+                issues +=
+                    (bugs.issues || []).length +
+                    (bugs.detected_issues || []).length +
+                    (bugs.bugs || []).length;
+
+            }
+
+        });
+
+        if (totalTests) {
+            totalTests.textContent = testHistory.length;
         }
 
-        if (!history.length) {
+        if (passedTests) {
+            passedTests.textContent = passed;
+        }
 
-            dashboardRecent.innerHTML = `
+        if (failedTests) {
+            failedTests.textContent = failed;
+        }
+
+        if (totalIssues) {
+            totalIssues.textContent = issues;
+        }
+
+        updateRecentActivity();
+
+    }
+
+
+    // =====================================
+    // 13. RECENT ACTIVITY
+    // =====================================
+
+    function updateRecentActivity() {
+
+        const recentActivity =
+            document.getElementById("recentActivity");
+
+        if (!recentActivity) return;
+
+        if (testHistory.length === 0) {
+
+            recentActivity.innerHTML = `
                 <div class="empty-state">
-                    <i class="fa-solid fa-inbox"></i>
-                    <h4>No activity yet</h4>
-                    <p>Your recent API tests will appear here.</p>
+                    <p>No recent activity available.</p>
                 </div>
             `;
 
             return;
+
         }
 
-        dashboardRecent.innerHTML = history
-            .slice(0, 5)
-            .map(record => {
-
-                const passedTest = isPassed(record);
-
-                const statusClass = passedTest
-                    ? "status-passed"
-                    : "status-failed";
-
-                const statusText = passedTest
-                    ? "PASSED"
-                    : "FAILED";
+        recentActivity.innerHTML =
+            testHistory.slice(0, 5).map(record => {
 
                 return `
-                    <div class="recent-item">
+                    <div class="activity-item">
 
-                        <div class="recent-icon ${
-                            passedTest ? "green-icon" : "red-icon"
-                        }">
-                            <i class="fa-solid ${
-                                passedTest
-                                    ? "fa-check"
-                                    : "fa-triangle-exclamation"
-                            }"></i>
+                        <div>
+                            <h4>${escapeHTML(record.method)}
+                            Request</h4>
+
+                            <p>${escapeHTML(record.url)}</p>
+
+                            <small>${escapeHTML(record.date)}</small>
                         </div>
 
-                        <div class="recent-details">
-                            <strong>${escapeHTML(record.method)} API Request</strong>
-                            <span>${escapeHTML(record.url)}</span>
-                        </div>
-
-                        <span class="recent-status ${statusClass}">
-                            ${statusText}
+                        <span>
+                            ${escapeHTML(record.status_code)}
                         </span>
 
                     </div>
                 `;
 
             }).join("");
+
     }
 
 
-    // ==========================================
-    // 14. HISTORY DISPLAY
-    // ==========================================
+    // =====================================
+    // 14. API TESTING
+    // =====================================
 
-    function renderHistory() {
+    async function runApiTest() {
 
-        if (!historyList) {
+        if (isTesting) return;
+
+        const url = apiUrl ? apiUrl.value.trim() : "";
+
+        const selectedMethod = method
+            ? method.value.toUpperCase()
+            : "GET";
+
+        if (!url) {
+
+            alert("Please enter an API URL.");
+
+            if (apiUrl) apiUrl.focus();
+
             return;
+
         }
-
-        if (!history.length) {
-
-            historyList.innerHTML = `
-                <div class="empty-state">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
-                    <h4>No test history</h4>
-                    <p>Your completed API tests will be stored here.</p>
-                </div>
-            `;
-
-            return;
-        }
-
-        historyList.innerHTML = history.map(record => {
-
-            const passedTest = isPassed(record);
-
-            return `
-                <div class="history-item">
-
-                    <div class="history-info">
-                        <strong>${escapeHTML(record.method)} — ${escapeHTML(record.url)}</strong>
-                        <span>${escapeHTML(record.date)}</span>
-                    </div>
-
-                    <div class="history-meta">
-
-                        <span>Status: ${escapeHTML(record.status_code)}</span>
-
-                        <span>${Number(record.response_time_ms) || 0} ms</span>
-
-                        <span class="recent-status ${
-                            passedTest ? "status-passed" : "status-failed"
-                        }">
-                            ${passedTest ? "PASSED" : "FAILED"}
-                        </span>
-
-                        <button
-                            class="history-view-button"
-                            data-history-id="${record.id}"
-                            type="button">
-                            View Result
-                        </button>
-
-                    </div>
-
-                </div>
-            `;
-
-        }).join("");
-
-        historyList.querySelectorAll("[data-history-id]")
-            .forEach(button => {
-
-                button.addEventListener("click", function () {
-
-                    const record = history.find(
-                        item => String(item.id) === this.dataset.historyId
-                    );
-
-                    if (!record) {
-                        return;
-                    }
-
-                    lastTestData = record;
-
-                    if (apiUrl) {
-                        apiUrl.value = record.url;
-                    }
-
-                    if (method) {
-                        method.value = record.method;
-                        updateBodyVisibility();
-                    }
-
-                    if (statusResult) {
-                        statusResult.textContent = record.status_code;
-                    }
-
-                    if (timeResult) {
-                        timeResult.textContent =
-                            record.response_time_ms + " ms";
-                    }
-
-                    if (testResult) {
-                        testResult.textContent =
-                            record.testing_status;
-                    }
-
-                    if (responseOutput) {
-                        responseOutput.textContent =
-                            formatResponse(record.response_body);
-                    }
-
-                    if (aiButton) {
-                        aiButton.disabled = false;
-                    }
-
-                    updateReportButtons();
-
-                    showPage("testing");
-                });
-            });
-    }
-
-
-    // ==========================================
-    // 15. CLEAR HISTORY
-    // ==========================================
-
-    if (clearHistoryButton) {
-
-        clearHistoryButton.addEventListener("click", function () {
-
-            if (!history.length) {
-                return;
-            }
-
-            const confirmed = confirm(
-                "Are you sure you want to clear all test history?"
-            );
-
-            if (!confirmed) {
-                return;
-            }
-
-            history = [];
-
-            localStorage.removeItem(HISTORY_KEY);
-
-            renderHistory();
-            updateDashboard();
-
-        });
-    }
-
-
-    // ==========================================
-    // 16. REPORT BUTTON STATES
-    // ==========================================
-
-    function updateReportButtons() {
-
-        const hasData = Boolean(lastTestData);
-
-        if (pdfButton) {
-            pdfButton.disabled = !hasData;
-        }
-
-        if (jsonButton) {
-            jsonButton.disabled = !hasData;
-        }
-    }
-
-
-    // ==========================================
-    // 17. DOWNLOAD REPORTS
-    // ==========================================
-
-    async function downloadReport(format) {
-
-        if (!lastTestData) {
-            showMessage(
-                reportMessage,
-                "Please execute an API test first.",
-                true
-            );
-            return;
-        }
-
-        const isPDF = format === "pdf";
-
-        const endpoint = isPDF
-            ? "/download-report/pdf"
-            : "/download-report/json";
-
-        const button = isPDF ? pdfButton : jsonButton;
-
-        const originalText = button.innerHTML;
-
-        button.disabled = true;
-        button.innerHTML =
-            '<i class="fa-solid fa-spinner fa-spin"></i> Preparing...';
-
-        showMessage(reportMessage, "Preparing your report...");
 
         try {
 
-            const response = await fetch(endpoint, {
+            new URL(url);
+
+        } catch (error) {
+
+            alert("Please enter a valid API URL.");
+
+            return;
+
+        }
+
+        let body = {};
+
+        if (
+            selectedMethod === "POST" ||
+            selectedMethod === "PUT" ||
+            selectedMethod === "PATCH"
+        ) {
+
+            const bodyText = requestBody
+                ? requestBody.value.trim()
+                : "";
+
+            if (bodyText) {
+
+                body = readJson(bodyText);
+
+                if (body === null) {
+
+                    alert("Please enter valid JSON in Request Body.");
+
+                    return;
+
+                }
+
+            }
+
+        }
+
+        isTesting = true;
+
+        if (testButton) {
+            testButton.disabled = true;
+            testButton.textContent = "Testing...";
+        }
+
+        if (loadingMessage) {
+            loadingMessage.style.display = "block";
+        }
+
+        if (testingStage) {
+            testingStage.style.display = "block";
+        }
+
+        if (responseOutput) {
+            responseOutput.textContent = "Testing API...";
+        }
+
+        if (aiButton) {
+            aiButton.disabled = true;
+        }
+
+        if (aiAnalysis) {
+            aiAnalysis.innerHTML = "";
+        }
+
+        lastAiAnalysis = null;
+
+        try {
+
+            const threshold = latencyThreshold
+                ? Number(latencyThreshold.value) || 1500
+                : 1500;
+
+            const response = await fetch("/test-api", {
 
                 method: "POST",
 
@@ -917,167 +822,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     "Content-Type": "application/json"
                 },
 
-                body: JSON.stringify(lastTestData)
-
-            });
-
-            if (!response.ok) {
-
-                const errorData = await readJson(response);
-
-                throw new Error(
-                    errorData.error ||
-                    errorData.message ||
-                    "Report generation failed."
-                );
-            }
-
-            const blob = await response.blob();
-
-            const downloadUrl = URL.createObjectURL(blob);
-
-            const link = document.createElement("a");
-
-            link.href = downloadUrl;
-
-            link.download = isPDF
-                ? "AI_API_Bug_Hunter_Report.pdf"
-                : "AI_API_Bug_Hunter_Report.json";
-
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-            URL.revokeObjectURL(downloadUrl);
-
-            showMessage(
-                reportMessage,
-                "Your report has been downloaded successfully."
-            );
-
-        } catch (error) {
-
-            console.error("Report error:", error);
-
-            showMessage(
-                reportMessage,
-                error.message || "Unable to generate report.",
-                true
-            );
-
-        } finally {
-
-            button.disabled = !lastTestData;
-            button.innerHTML = originalText;
-
-        }
-    }
-
-    if (pdfButton) {
-        pdfButton.addEventListener("click", () => {
-            downloadReport("pdf");
-        });
-    }
-
-    if (jsonButton) {
-        jsonButton.addEventListener("click", () => {
-            downloadReport("json");
-        });
-    }
-
-
-    // ==========================================
-    // 18. API TESTING
-    // ==========================================
-
-    if (testButton) {
-
-        testButton.addEventListener("click", async function () {
-
-            if (isTesting) {
-                return;
-            }
-
-            const url = apiUrl.value.trim();
-            const selectedMethod = method.value.toUpperCase();
-
-            if (!url) {
-
-                alert("Please enter an API endpoint URL.");
-                apiUrl.focus();
-
-                return;
-            }
-
-            let parsedBody = {};
-
-            if (
-                selectedMethod === "POST" ||
-                selectedMethod === "PUT"
-            ) {
-
-                const bodyText = requestBody.value.trim();
-
-                if (bodyText) {
-
-                    try {
-                        parsedBody = JSON.parse(bodyText);
-                    } catch (error) {
-
-                        alert("Invalid JSON request body. Please correct it.");
-                        requestBody.focus();
-
-                        return;
-                    }
-                }
-            }
-
-            isTesting = true;
-
-            const originalButton = testButton.innerHTML;
-
-            testButton.disabled = true;
-            testButton.innerHTML =
-                '<i class="fa-solid fa-spinner fa-spin"></i> Testing...';
-
-            if (loadingMessage) {
-                loadingMessage.style.display = "flex";
-            }
-
-            if (testingStage) {
-                testingStage.textContent =
-                    "Connecting to the API endpoint...";
-            }
-
-            if (responseOutput) {
-                responseOutput.textContent =
-                    "Executing API request...";
-            }
-
-            if (aiButton) {
-                aiButton.disabled = true;
-            }
-
-            lastTestData = null;
-            lastAiAnalysis = null;
-
-            updateReportButtons();
-
-            if (aiAnalysis) {
-                aiAnalysis.innerHTML = `
-                    <div class="ai-empty-state">
-                        <div class="ai-empty-icon">
-                            <i class="fa-solid fa-lightbulb"></i>
-                        </div>
-                        <h3>Ready for intelligent analysis</h3>
-                        <p>Execute your API test and generate an AI explanation here.</p>
-                    </div>
-                `;
-            }
-
-            try {
-
-                const payload = {
+                body: JSON.stringify({
 
                     url: url,
 
@@ -1087,241 +832,222 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     params: {},
 
-                    body: parsedBody,
+                    body: body,
 
                     expected_status: 200,
 
                     expected_fields: [],
 
-                    latency_threshold:
-                        Number(latencyThreshold?.value) || 1500,
+                    latency_threshold: threshold,
 
                     timeout: 10000
 
-                };
+                })
 
-                const response = await fetch("/test-api", {
+            });
 
-                    method: "POST",
+            const data = await response.json();
 
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
+            if (!response.ok) {
 
-                    body: JSON.stringify(payload)
-
-                });
-
-                const data = await readJson(response);
-
-                if (!response.ok) {
-
-                    throw new Error(
-                        data.error ||
-                        data.message ||
-                        "The API testing request failed."
-                    );
-                }
-
-                lastTestData = data;
-
-                // SAVE TEST HISTORY
-
-                const savedRecord = saveHistory(data);
-
-                lastTestData = {
-                    ...data,
-                    id: savedRecord.id
-                };
-
-                // UPDATE RESULT METRICS
-
-                if (statusResult) {
-                    statusResult.textContent =
-                        data.status_code ?? "N/A";
-                }
-
-                if (timeResult) {
-                    timeResult.textContent =
-                        (Number(data.response_time_ms) || 0) + " ms";
-                }
-
-                if (testResult) {
-                    testResult.textContent =
-                        data.testing_status || "Completed";
-                }
-
-                // SHOW RESPONSE
-
-                if (responseOutput) {
-
-                    responseOutput.textContent =
-                        formatResponse(
-                            data.response_body ??
-                            data.response ??
-                            data
-                        );
-                }
-
-                if (aiButton) {
-                    aiButton.disabled = false;
-                }
-
-                updateReportButtons();
-
-                updateDashboard();
-
-                renderHistory();
-
-                if (testingStage) {
-                    testingStage.textContent =
-                        "API test completed successfully.";
-                }
-
-            } catch (error) {
-
-                console.error("API test error:", error);
-
-                if (testResult) {
-                    testResult.textContent = "Error";
-                }
-
-                if (responseOutput) {
-                    responseOutput.textContent =
-                        "API testing error:\n\n" + error.message;
-                }
-
-                alert(
-                    "API testing failed: " + error.message
+                throw new Error(
+                    data.error || "API testing request failed."
                 );
-
-            } finally {
-
-                isTesting = false;
-
-                testButton.disabled = false;
-                testButton.innerHTML = originalButton;
-
-                if (loadingMessage) {
-                    loadingMessage.style.display = "none";
-                }
 
             }
 
-        });
+            lastTestData = data;
+
+            displayTestResults(data);
+
+            displayBugDetection(data.bug_detection);
+
+            saveHistory({
+
+                ...data,
+
+                url: url,
+
+                method: selectedMethod
+
+            });
+
+            if (aiButton) {
+                aiButton.disabled = false;
+            }
+
+            updateDashboard();
+
+        } catch (error) {
+
+            console.error("API testing error:", error);
+
+            if (responseOutput) {
+
+                responseOutput.textContent =
+                    "Error: " + error.message;
+
+            }
+
+            if (testResult) {
+                testResult.textContent = "Testing Failed";
+            }
+
+            if (statusResult) {
+                statusResult.textContent = "Error";
+            }
+
+            displayBugDetection(null);
+
+        } finally {
+
+            isTesting = false;
+
+            if (testButton) {
+                testButton.disabled = false;
+                testButton.textContent = "Run API Test";
+            }
+
+            if (loadingMessage) {
+                loadingMessage.style.display = "none";
+            }
+
+        }
+
     }
 
 
-    // ==========================================
-    // 19. CLEAR API TEST FORM
-    // ==========================================
+    // =====================================
+    // 15. DISPLAY TEST RESULTS
+    // =====================================
+
+    function displayTestResults(data) {
+
+        if (statusResult) {
+
+            statusResult.textContent =
+                data.status_code ?? "N/A";
+
+        }
+
+        if (timeResult) {
+
+            timeResult.textContent =
+                (data.response_time_ms ?? 0) + " ms";
+
+        }
+
+        if (testResult) {
+
+            testResult.textContent =
+                data.testing_status ||
+                data.test_status ||
+                "Completed";
+
+        }
+
+        if (responseOutput) {
+
+            responseOutput.textContent = formatResponse(
+                data.response_body ??
+                data.response ??
+                data.response_data ??
+                data
+            );
+
+        }
+
+    }
+
+    if (testButton) {
+
+        testButton.addEventListener(
+            "click",
+            runApiTest
+        );
+
+    }
+
+
+    // =====================================
+    // 16. CLEAR API TEST
+    // =====================================
 
     if (clearButton) {
 
         clearButton.addEventListener("click", function () {
 
-            if (apiUrl) {
-                apiUrl.value = "";
-            }
+            if (apiUrl) apiUrl.value = "";
 
-            if (method) {
-                method.value = "GET";
-                updateBodyVisibility();
-            }
-
-            if (requestBody) {
-                requestBody.value = "";
-            }
-
-            if (statusResult) {
-                statusResult.textContent = "--";
-            }
-
-            if (timeResult) {
-                timeResult.textContent = "--";
-            }
-
-            if (testResult) {
-                testResult.textContent = "Waiting";
-            }
+            if (requestBody) requestBody.value = "";
 
             if (responseOutput) {
                 responseOutput.textContent =
-                    "Your API response will appear here after executing a test.";
+                    "Your API response will appear here.";
+            }
+
+            if (statusResult) statusResult.textContent = "--";
+
+            if (timeResult) timeResult.textContent = "--";
+
+            if (testResult) testResult.textContent = "--";
+
+            if (aiAnalysis) aiAnalysis.innerHTML = "";
+
+            if (loadingMessage) {
+                loadingMessage.style.display = "none";
+            }
+
+            if (testingStage) {
+                testingStage.style.display = "none";
             }
 
             lastTestData = null;
             lastAiAnalysis = null;
 
+            displayBugDetection(null);
+
             if (aiButton) {
                 aiButton.disabled = true;
             }
 
-            if (aiAnalysis) {
-                aiAnalysis.innerHTML = `
-                    <div class="ai-empty-state">
-                        <div class="ai-empty-icon">
-                            <i class="fa-solid fa-lightbulb"></i>
-                        </div>
-                        <h3>Ready for intelligent analysis</h3>
-                        <p>Execute an API test first to begin AI analysis.</p>
-                    </div>
-                `;
-            }
-
-            updateReportButtons();
-
         });
+
     }
 
 
-    // ==========================================
-    // 20. GEMINI AI ANALYSIS
-    // ==========================================
+    // =====================================
+    // 17. GEMINI AI ANALYSIS
+    // =====================================
 
     if (aiButton) {
 
         aiButton.addEventListener("click", async function () {
 
-            if (!lastTestData || isAnalyzing) {
+            if (!lastTestData) {
+
+                alert("Please run an API test first.");
+
                 return;
+
             }
+
+            if (isAnalyzing) return;
 
             isAnalyzing = true;
 
-            const originalButton = aiButton.innerHTML;
-
             aiButton.disabled = true;
-
-            aiButton.innerHTML =
-                '<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...';
+            aiButton.textContent = "Analyzing...";
 
             if (aiAnalysis) {
+
                 aiAnalysis.innerHTML = `
-                    <div class="ai-empty-state">
-                        <div class="ai-empty-icon">
-                            <i class="fa-solid fa-brain fa-pulse"></i>
-                        </div>
-                        <h3>AI is analyzing your API results</h3>
-                        <p>Identifying potential causes and preparing recommendations...</p>
-                    </div>
+                    <p>Gemini AI is analyzing your API results...</p>
                 `;
+
             }
 
             try {
-
-                const payload = {
-
-                    bug_detection:
-                        lastTestData.bug_detection || {},
-
-                    status_code:
-                        lastTestData.status_code ?? "N/A",
-
-                    response_time_ms:
-                        lastTestData.response_time_ms ?? 0
-
-                };
 
                 const response = await fetch("/analyze-api", {
 
@@ -1331,36 +1057,51 @@ document.addEventListener("DOMContentLoaded", function () {
                         "Content-Type": "application/json"
                     },
 
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({
+
+                        bug_detection:
+                            lastTestData.bug_detection || {},
+
+                        status_code:
+                            lastTestData.status_code ?? 0,
+
+                        response_time_ms:
+                            lastTestData.response_time_ms ?? 0
+
+                    })
 
                 });
 
-                const data = await readJson(response);
+                const data = await response.json();
 
                 if (!response.ok) {
 
                     throw new Error(
-                        data.error ||
-                        data.message ||
-                        "AI analysis request failed."
+                        data.error || "AI analysis failed."
                     );
+
                 }
 
-                if (
-                    !data.ai_analysis ||
-                    data.ai_analysis.success !== true
-                ) {
+                lastAiAnalysis =
+                    data.analysis ||
+                    data.result ||
+                    data.message ||
+                    formatResponse(data);
 
-                    throw new Error(
-                        data.ai_analysis?.error ||
-                        data.error ||
-                        "AI analysis could not be generated."
-                    );
+                if (aiAnalysis) {
+
+                    aiAnalysis.innerHTML = `
+                        <div class="ai-result">
+                            <h3>AI Analysis Completed</h3>
+                            <pre class="response-output">${escapeHTML(
+                                lastAiAnalysis
+                            )}</pre>
+                        </div>
+                    `;
+
                 }
 
-                lastAiAnalysis = data.ai_analysis.analysis;
-
-                displayAnalysis(lastAiAnalysis);
+                showPage("ai");
 
             } catch (error) {
 
@@ -1369,84 +1110,288 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (aiAnalysis) {
 
                     aiAnalysis.innerHTML = `
-                        <div class="ai-empty-state">
-                            <div class="ai-empty-icon">
-                                <i class="fa-solid fa-circle-exclamation"></i>
-                            </div>
-                            <h3>AI analysis unavailable</h3>
-                            <p>${escapeHTML(error.message)}</p>
+                        <div class="error-message">
+                            ${escapeHTML(error.message)}
                         </div>
                     `;
+
                 }
 
             } finally {
 
                 isAnalyzing = false;
 
-                aiButton.disabled = !lastTestData;
-                aiButton.innerHTML = originalButton;
+                aiButton.disabled = false;
+                aiButton.textContent = "Analyze with AI";
 
             }
 
         });
+
     }
 
 
-    // ==========================================
-    // 21. SETTINGS
-    // ==========================================
+    // =====================================
+    // 18. REPORT BUTTONS
+    // =====================================
 
-    const savedThreshold = localStorage.getItem(SETTINGS_KEY);
+    function updateReportButtons() {
 
-    if (savedThreshold && latencyThreshold) {
-        latencyThreshold.value = savedThreshold;
+        const hasData = testHistory.length > 0;
+
+        if (pdfButton) {
+            pdfButton.disabled = !hasData;
+        }
+
+        if (jsonButton) {
+            jsonButton.disabled = !hasData;
+        }
+
+    }
+
+    async function downloadReport(type) {
+
+        if (testHistory.length === 0) {
+
+            alert("Please run an API test before downloading a report.");
+
+            return;
+
+        }
+
+        showMessage(
+            reportMessage,
+            "Generating report...",
+            "info"
+        );
+
+        try {
+
+            const response = await fetch(
+                "/download-report/" + type,
+                {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify({
+
+                        history: testHistory,
+
+                        last_test: lastTestData,
+
+                        ai_analysis: lastAiAnalysis
+
+                    })
+
+                }
+            );
+
+            if (!response.ok) {
+
+                let errorMessage = "Report generation failed.";
+
+                try {
+
+                    const errorData = await response.json();
+
+                    errorMessage =
+                        errorData.error || errorMessage;
+
+                } catch (error) {
+                    // Keep default error message.
+                }
+
+                throw new Error(errorMessage);
+
+            }
+
+            const blob = await response.blob();
+
+            const downloadUrl = window.URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+
+            link.href = downloadUrl;
+
+            link.download =
+                type === "pdf"
+                    ? "API_Bug_Hunter_Report.pdf"
+                    : "API_Bug_Hunter_Report.json";
+
+            document.body.appendChild(link);
+
+            link.click();
+
+            link.remove();
+
+            window.URL.revokeObjectURL(downloadUrl);
+
+            showMessage(
+                reportMessage,
+                "Report downloaded successfully.",
+                "success"
+            );
+
+        } catch (error) {
+
+            console.error("Report error:", error);
+
+            showMessage(
+                reportMessage,
+                error.message,
+                "error"
+            );
+
+        }
+
+    }
+
+    if (pdfButton) {
+
+        pdfButton.addEventListener("click", function () {
+
+            downloadReport("pdf");
+
+        });
+
+    }
+
+    if (jsonButton) {
+
+        jsonButton.addEventListener("click", function () {
+
+            downloadReport("json");
+
+        });
+
+    }
+
+
+    // =====================================
+    // 19. CLEAR HISTORY
+    // =====================================
+
+    if (clearHistoryButton) {
+
+        clearHistoryButton.addEventListener("click", function () {
+
+            const confirmClear = confirm(
+                "Are you sure you want to clear all testing history?"
+            );
+
+            if (!confirmClear) return;
+
+            testHistory = [];
+
+            localStorage.removeItem(HISTORY_KEY);
+
+            renderHistory();
+
+            updateDashboard();
+
+            updateReportButtons();
+
+        });
+
+    }
+
+
+    // =====================================
+    // 20. SETTINGS
+    // =====================================
+
+    function loadSettings() {
+
+        let settings = {};
+
+        try {
+
+            settings = JSON.parse(
+                localStorage.getItem(SETTINGS_KEY)
+            ) || {};
+
+        } catch (error) {
+
+            settings = {};
+
+        }
+
+        if (latencyThreshold) {
+
+            latencyThreshold.value =
+                settings.latencyThreshold || 1500;
+
+        }
+
     }
 
     if (saveSettingsButton) {
 
-        saveSettingsButton.addEventListener("click", function () {
+        saveSettingsButton.addEventListener(
+            "click",
+            function () {
 
-            const value = Number(latencyThreshold.value);
+                const threshold = latencyThreshold
+                    ? Number(latencyThreshold.value)
+                    : 1500;
 
-            if (
-                !Number.isFinite(value) ||
-                value < 100 ||
-                value > 60000
-            ) {
+                if (
+                    !Number.isFinite(threshold) ||
+                    threshold <= 0
+                ) {
+
+                    showMessage(
+                        settingsMessage,
+                        "Enter a valid response-time threshold.",
+                        "error"
+                    );
+
+                    return;
+
+                }
+
+                localStorage.setItem(
+                    SETTINGS_KEY,
+                    JSON.stringify({
+                        latencyThreshold: threshold
+                    })
+                );
 
                 showMessage(
                     settingsMessage,
-                    "Enter a threshold between 100 and 60000 ms.",
-                    true
+                    "Settings saved successfully.",
+                    "success"
                 );
 
-                return;
             }
+        );
 
-            localStorage.setItem(
-                SETTINGS_KEY,
-                String(value)
-            );
-
-            showMessage(
-                settingsMessage,
-                "Settings saved successfully."
-            );
-
-        });
     }
 
 
-    // ==========================================
-    // 22. INITIALIZE APPLICATION
-    // ==========================================
+    // =====================================
+    // 21. INITIALIZE APPLICATION
+    // =====================================
+
+    loadHistory();
+
+    loadSettings();
 
     updateBodyVisibility();
 
-    updateDashboard();
-
     renderHistory();
 
+    updateDashboard();
+
     updateReportButtons();
+
+    displayBugDetection(null);
+
+    // IMPORTANT: Dashboard opens as the first page.
+    showPage("dashboard");
 
 });
