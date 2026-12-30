@@ -1,3 +1,106 @@
+
+/* =========================================
+   API TESTING - FORCE VERTICAL LAYOUT
+========================================= */
+
+#page-testing .testing-layout.testing-vertical {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 28px !important;
+}
+
+#page-testing .testing-layout.testing-vertical > .panel {
+    display: block !important;
+    position: relative;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    flex: 0 0 auto !important;
+    box-sizing: border-box !important;
+}
+
+#page-testing .testing-panel,
+#page-testing .results-panel,
+#page-testing .bug-detection-panel {
+    grid-column: auto !important;
+    float: none !important;
+}
+
+#page-testing .result-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    width: 100%;
+}
+
+#page-testing .response-output {
+    width: 100%;
+    min-height: 180px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow-x: auto;
+    box-sizing: border-box;
+}
+
+#page-testing .bug-detection-panel {
+    min-height: 180px;
+}
+
+@media (max-width: 768px) {
+    #page-testing .testing-layout.testing-vertical {
+        gap: 18px !important;
+    }
+
+    #page-testing .result-metrics {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =========================================
+   AI ANALYSIS - CLEAN PRESENTATION
+========================================= */
+
+.ai-result {
+    width: 100%;
+    margin-top: 24px;
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #eeeaf5;
+    border-radius: 16px;
+    box-sizing: border-box;
+}
+
+.ai-result-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #eeeaf5;
+    color: #8060e9;
+}
+
+.ai-result-heading h3 {
+    margin: 0;
+    color: #29253e;
+}
+
+.ai-result-content {
+    margin-top: 20px;
+    color: #403b52;
+    font-size: 14px;
+    line-height: 1.9;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ai-result-content strong {
+    color: #29253e;
+}
 let lastTestData = null;
 let lastAiText = "";
 
