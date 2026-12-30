@@ -2,7 +2,7 @@
 document.addEventListener("DOMContentLoaded", function () {
 
     // =====================================
-    // 1. GET HTML ELEMENTS
+    // 1. HTML ELEMENTS
     // =====================================
 
     const introScreen = document.getElementById("introScreen");
@@ -31,6 +31,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const timeResult = document.getElementById("timeResult");
     const testResult = document.getElementById("testResult");
     const responseOutput = document.getElementById("responseOutput");
+
     const bugDetectionContent =
         document.getElementById("bugDetectionContent");
 
@@ -98,21 +99,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 4. DATE DISPLAY
+    // 4. DATE
     // =====================================
 
     if (currentDate) {
 
-        const today = new Date();
-
-        currentDate.textContent = today.toLocaleDateString(
-            "en-IN",
-            {
+        currentDate.textContent =
+            new Date().toLocaleDateString("en-IN", {
                 day: "numeric",
                 month: "long",
                 year: "numeric"
-            }
-        );
+            });
+
     }
 
 
@@ -182,16 +180,15 @@ document.addEventListener("DOMContentLoaded", function () {
             top: 0,
             behavior: "smooth"
         });
+
     }
 
     navItems.forEach(item => {
 
         item.addEventListener("click", function () {
 
-            const pageName = this.dataset.page;
-
-            if (pageName) {
-                showPage(pageName);
+            if (this.dataset.page) {
+                showPage(this.dataset.page);
             }
 
         });
@@ -201,16 +198,14 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-go]").forEach(button => {
 
         button.addEventListener("click", function () {
-
             showPage(this.dataset.go);
-
         });
 
     });
 
 
     // =====================================
-    // 6. MOBILE SIDEBAR
+    // 6. SIDEBAR
     // =====================================
 
     if (menuToggle) {
@@ -239,7 +234,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 7. REQUEST METHOD VISIBILITY
+    // 7. REQUEST BODY VISIBILITY
     // =====================================
 
     function updateBodyVisibility() {
@@ -248,28 +243,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const selectedMethod = method.value.toUpperCase();
 
-        if (
-            selectedMethod === "POST" ||
-            selectedMethod === "PUT" ||
-            selectedMethod === "PATCH"
-        ) {
+        bodyContainer.style.display =
+            ["POST", "PUT", "PATCH"].includes(selectedMethod)
+                ? "block"
+                : "none";
 
-            bodyContainer.style.display = "block";
-
-        } else {
-
-            bodyContainer.style.display = "none";
-
-        }
     }
 
     if (method) {
-
-        method.addEventListener(
-            "change",
-            updateBodyVisibility
-        );
-
+        method.addEventListener("change", updateBodyVisibility);
     }
 
 
@@ -281,19 +263,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
         return String(value ?? "").replace(
             /[&<>"']/g,
-            function (character) {
-
-                const entities = {
-                    "&": "&amp;",
-                    "<": "&lt;",
-                    ">": "&gt;",
-                    '"': "&quot;",
-                    "'": "&#039;"
-                };
-
-                return entities[character];
-
-            }
+            character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[character]
         );
 
     }
@@ -309,26 +285,19 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         try {
-
             return JSON.stringify(data, null, 4);
-
         } catch (error) {
-
             return String(data);
-
         }
+
     }
 
-    function readJson(text) {
+    function readJson(value) {
 
         try {
-
-            return JSON.parse(text);
-
+            return JSON.parse(value);
         } catch (error) {
-
             return null;
-
         }
 
     }
@@ -344,7 +313,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 9. BUG DETECTION DISPLAY
+    // 9. BUG DETECTION
     // =====================================
 
     function displayBugDetection(bugData) {
@@ -361,12 +330,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
             bugDetectionContent.innerHTML = `
                 <div class="empty-state">
-                    <h3>No bug detection results yet</h3>
-                    <p>Run an API test to view detected issues.</p>
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <h4>Waiting for API test</h4>
+                    <p>Detected bugs and validation results will appear here.</p>
                 </div>
             `;
 
             return;
+
         }
 
         let issues = [];
@@ -379,13 +350,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (Array.isArray(bugData.issues)) {
                 issues = bugData.issues;
-            }
-
-            else if (Array.isArray(bugData.detected_issues)) {
+            } else if (Array.isArray(bugData.detected_issues)) {
                 issues = bugData.detected_issues;
-            }
-
-            else if (Array.isArray(bugData.bugs)) {
+            } else if (Array.isArray(bugData.bugs)) {
                 issues = bugData.bugs;
             }
 
@@ -443,16 +410,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 10. HISTORY STORAGE
+    // 10. LOAD AND SAVE HISTORY
     // =====================================
 
     function loadHistory() {
 
         try {
 
-            testHistory = JSON.parse(
+            const saved = JSON.parse(
                 localStorage.getItem(HISTORY_KEY)
-            ) || [];
+            );
+
+            testHistory = Array.isArray(saved) ? saved : [];
 
         } catch (error) {
 
@@ -491,7 +460,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 data.bug_detection ?? {},
 
             response_body:
-                data.response_body ?? data.response ?? null,
+                data.response_body ??
+                data.response ??
+                null,
 
             response_headers:
                 data.response_headers ?? {},
@@ -510,12 +481,13 @@ document.addEventListener("DOMContentLoaded", function () {
         );
 
         renderHistory();
+        updateReportButtons();
 
     }
 
 
     // =====================================
-    // 11. RENDER HISTORY
+    // 11. HISTORY DISPLAY
     // =====================================
 
     function renderHistory() {
@@ -526,8 +498,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             historyList.innerHTML = `
                 <div class="empty-state">
-                    <h3>No testing history</h3>
-                    <p>Your API testing activity will appear here.</p>
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <h4>No test history</h4>
+                    <p>Your completed API tests will be stored here.</p>
                 </div>
             `;
 
@@ -541,7 +514,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 record.testing_status || "Unknown"
             );
 
-            const isPassed =
+            const passed =
                 status.toLowerCase().includes("pass") ||
                 status.toLowerCase().includes("success");
 
@@ -571,11 +544,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     </div>
 
                     <span class="status-badge ${
-                        isPassed ? "success" : "failed"
+                        passed ? "success" : "failed"
                     }">
-
                         ${escapeHTML(status)}
-
                     </span>
 
                 </div>
@@ -587,7 +558,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 12. DASHBOARD ANALYTICS
+    // 12. DASHBOARD
     // =====================================
 
     function updateDashboard() {
@@ -618,13 +589,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 status.includes("pass") ||
                 status.includes("success")
             ) {
-
                 passed++;
-
             } else {
-
                 failed++;
-
             }
 
             const bugs = record.bug_detection;
@@ -635,10 +602,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
             } else if (bugs && typeof bugs === "object") {
 
-                issues +=
-                    (bugs.issues || []).length +
-                    (bugs.detected_issues || []).length +
-                    (bugs.bugs || []).length;
+                if (Array.isArray(bugs.issues)) {
+                    issues += bugs.issues.length;
+                } else if (Array.isArray(bugs.detected_issues)) {
+                    issues += bugs.detected_issues.length;
+                } else if (Array.isArray(bugs.bugs)) {
+                    issues += bugs.bugs.length;
+                }
 
             }
 
@@ -662,6 +632,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         updateRecentActivity();
 
+        updateDashboardCharts(passed, failed);
+
     }
 
 
@@ -671,8 +643,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function updateRecentActivity() {
 
+        // Correct ID from your HTML:
         const recentActivity =
-            document.getElementById("recentActivity");
+            document.getElementById("dashboardRecent");
 
         if (!recentActivity) return;
 
@@ -680,7 +653,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             recentActivity.innerHTML = `
                 <div class="empty-state">
-                    <p>No recent activity available.</p>
+                    <i class="fa-solid fa-inbox"></i>
+                    <h4>No activity yet</h4>
+                    <p>Your recent API tests will appear here.</p>
                 </div>
             `;
 
@@ -695,17 +670,12 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="activity-item">
 
                         <div>
-                            <h4>${escapeHTML(record.method)}
-                            Request</h4>
-
+                            <h4>${escapeHTML(record.method)} Request</h4>
                             <p>${escapeHTML(record.url)}</p>
-
                             <small>${escapeHTML(record.date)}</small>
                         </div>
 
-                        <span>
-                            ${escapeHTML(record.status_code)}
-                        </span>
+                        <span>${escapeHTML(record.status_code)}</span>
 
                     </div>
                 `;
@@ -716,14 +686,129 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 14. API TESTING
+    // 14. DASHBOARD CHARTS
+    // =====================================
+
+    function updateDashboardCharts(passed, failed) {
+
+        const total = passed + failed;
+
+        const successRate =
+            total > 0
+                ? Math.round((passed / total) * 100)
+                : 0;
+
+        const successRateElement =
+            document.getElementById("successRate");
+
+        const successDonut =
+            document.getElementById("successDonut");
+
+        const chartPassed =
+            document.getElementById("chartPassed");
+
+        const chartFailed =
+            document.getElementById("chartFailed");
+
+        if (successRateElement) {
+            successRateElement.textContent = successRate + "%";
+        }
+
+        if (successDonut) {
+
+            successDonut.style.background =
+                `conic-gradient(#8060e9 ${successRate}%, #eeeaf5 ${successRate}% 100%)`;
+
+        }
+
+        if (chartPassed) {
+            chartPassed.textContent = passed;
+        }
+
+        if (chartFailed) {
+            chartFailed.textContent = failed;
+        }
+
+        const responseTimes = testHistory
+            .map(record => Number(record.response_time_ms))
+            .filter(value => Number.isFinite(value) && value >= 0);
+
+        const average =
+            responseTimes.length > 0
+                ? responseTimes.reduce((sum, value) => sum + value, 0) /
+                  responseTimes.length
+                : 0;
+
+        const averageElement =
+            document.getElementById("averageResponseTime");
+
+        if (averageElement) {
+            averageElement.textContent =
+                Math.round(average) + " ms";
+        }
+
+        const responseChart =
+            document.getElementById("responseChart");
+
+        if (!responseChart) return;
+
+        if (responseTimes.length === 0) {
+
+            responseChart.innerHTML = `
+                <div class="empty-chart">
+                    Run API tests to see response-time analytics.
+                </div>
+            `;
+
+            return;
+
+        }
+
+        const recentTimes = responseTimes.slice(0, 8);
+        const maxTime = Math.max(...recentTimes, 1);
+
+        responseChart.innerHTML = `
+            <div class="simple-response-bars">
+                ${recentTimes.map((time, index) => {
+
+                    const height = Math.max(
+                        8,
+                        (time / maxTime) * 100
+                    );
+
+                    return `
+                        <div class="response-bar-column">
+                            <div class="response-bar-value">
+                                ${Math.round(time)} ms
+                            </div>
+                            <div class="response-bar-track">
+                                <div
+                                    class="response-bar"
+                                    style="height:${height}%"
+                                ></div>
+                            </div>
+                            <small>${index + 1}</small>
+                        </div>
+                    `;
+
+                }).join("")}
+            </div>
+        `;
+
+    }
+
+
+    // =====================================
+    // 15. API TESTING
     // =====================================
 
     async function runApiTest() {
 
         if (isTesting) return;
 
-        const url = apiUrl ? apiUrl.value.trim() : "";
+        const url = apiUrl
+            ? apiUrl.value.trim()
+            : "";
 
         const selectedMethod = method
             ? method.value.toUpperCase()
@@ -754,9 +839,7 @@ document.addEventListener("DOMContentLoaded", function () {
         let body = {};
 
         if (
-            selectedMethod === "POST" ||
-            selectedMethod === "PUT" ||
-            selectedMethod === "PATCH"
+            ["POST", "PUT", "PATCH"].includes(selectedMethod)
         ) {
 
             const bodyText = requestBody
@@ -783,15 +866,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (testButton) {
             testButton.disabled = true;
-            testButton.textContent = "Testing...";
+            testButton.innerHTML =
+                '<i class="fa-solid fa-spinner fa-spin"></i> Testing...';
         }
 
         if (loadingMessage) {
-            loadingMessage.style.display = "block";
+            loadingMessage.style.display = "flex";
         }
 
         if (testingStage) {
-            testingStage.style.display = "block";
+            testingStage.textContent =
+                "Analyzing endpoint response.";
         }
 
         if (responseOutput) {
@@ -803,7 +888,12 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         if (aiAnalysis) {
-            aiAnalysis.innerHTML = "";
+            aiAnalysis.innerHTML = `
+                <div class="ai-empty-state">
+                    <h3>Waiting for analysis</h3>
+                    <p>Run a new API test before generating AI analysis.</p>
+                </div>
+            `;
         }
 
         lastAiAnalysis = null;
@@ -863,13 +953,9 @@ document.addEventListener("DOMContentLoaded", function () {
             displayBugDetection(data.bug_detection);
 
             saveHistory({
-
                 ...data,
-
                 url: url,
-
                 method: selectedMethod
-
             });
 
             if (aiButton) {
@@ -883,18 +969,20 @@ document.addEventListener("DOMContentLoaded", function () {
             console.error("API testing error:", error);
 
             if (responseOutput) {
-
                 responseOutput.textContent =
                     "Error: " + error.message;
-
-            }
-
-            if (testResult) {
-                testResult.textContent = "Testing Failed";
             }
 
             if (statusResult) {
                 statusResult.textContent = "Error";
+            }
+
+            if (timeResult) {
+                timeResult.textContent = "--";
+            }
+
+            if (testResult) {
+                testResult.textContent = "Testing Failed";
             }
 
             displayBugDetection(null);
@@ -905,7 +993,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (testButton) {
                 testButton.disabled = false;
-                testButton.textContent = "Run API Test";
+                testButton.innerHTML =
+                    '<i class="fa-solid fa-play"></i> Execute API Test';
             }
 
             if (loadingMessage) {
@@ -916,34 +1005,32 @@ document.addEventListener("DOMContentLoaded", function () {
 
     }
 
+    if (testButton) {
+        testButton.addEventListener("click", runApiTest);
+    }
+
 
     // =====================================
-    // 15. DISPLAY TEST RESULTS
+    // 16. DISPLAY API RESULTS
     // =====================================
 
     function displayTestResults(data) {
 
         if (statusResult) {
-
             statusResult.textContent =
                 data.status_code ?? "N/A";
-
         }
 
         if (timeResult) {
-
             timeResult.textContent =
                 (data.response_time_ms ?? 0) + " ms";
-
         }
 
         if (testResult) {
-
             testResult.textContent =
                 data.testing_status ||
                 data.test_status ||
                 "Completed";
-
         }
 
         if (responseOutput) {
@@ -959,18 +1046,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     }
 
-    if (testButton) {
-
-        testButton.addEventListener(
-            "click",
-            runApiTest
-        );
-
-    }
-
 
     // =====================================
-    // 16. CLEAR API TEST
+    // 17. CLEAR TEST RESULTS
     // =====================================
 
     if (clearButton) {
@@ -983,23 +1061,28 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (responseOutput) {
                 responseOutput.textContent =
-                    "Your API response will appear here.";
+                    "Your API response will appear here after executing a test.";
             }
 
-            if (statusResult) statusResult.textContent = "--";
-
-            if (timeResult) timeResult.textContent = "--";
-
-            if (testResult) testResult.textContent = "--";
-
-            if (aiAnalysis) aiAnalysis.innerHTML = "";
-
-            if (loadingMessage) {
-                loadingMessage.style.display = "none";
+            if (statusResult) {
+                statusResult.textContent = "--";
             }
 
-            if (testingStage) {
-                testingStage.style.display = "none";
+            if (timeResult) {
+                timeResult.textContent = "--";
+            }
+
+            if (testResult) {
+                testResult.textContent = "Waiting";
+            }
+
+            if (aiAnalysis) {
+                aiAnalysis.innerHTML = `
+                    <div class="ai-empty-state">
+                        <h3>Ready for intelligent analysis</h3>
+                        <p>Execute an API test first.</p>
+                    </div>
+                `;
             }
 
             lastTestData = null;
@@ -1017,7 +1100,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 17. GEMINI AI ANALYSIS
+    // 18. GEMINI AI ANALYSIS
     // =====================================
 
     if (aiButton) {
@@ -1122,7 +1205,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 isAnalyzing = false;
 
                 aiButton.disabled = false;
-                aiButton.textContent = "Analyze with AI";
+                aiButton.innerHTML =
+                    '<i class="fa-solid fa-brain"></i> Generate AI Analysis';
 
             }
 
@@ -1132,7 +1216,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 18. REPORT BUTTONS
+    // 19. REPORTS
     // =====================================
 
     function updateReportButtons() {
@@ -1211,7 +1295,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const blob = await response.blob();
 
-            const downloadUrl = window.URL.createObjectURL(blob);
+            const downloadUrl =
+                window.URL.createObjectURL(blob);
 
             const link = document.createElement("a");
 
@@ -1251,28 +1336,20 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (pdfButton) {
-
         pdfButton.addEventListener("click", function () {
-
             downloadReport("pdf");
-
         });
-
     }
 
     if (jsonButton) {
-
         jsonButton.addEventListener("click", function () {
-
             downloadReport("json");
-
         });
-
     }
 
 
     // =====================================
-    // 19. CLEAR HISTORY
+    // 20. CLEAR HISTORY
     // =====================================
 
     if (clearHistoryButton) {
@@ -1301,7 +1378,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 20. SETTINGS
+    // 21. SETTINGS
     // =====================================
 
     function loadSettings() {
@@ -1374,7 +1451,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // =====================================
-    // 21. INITIALIZE APPLICATION
+    // 22. INITIALIZE APPLICATION
     // =====================================
 
     loadHistory();
@@ -1391,7 +1468,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     displayBugDetection(null);
 
-    // IMPORTANT: Dashboard opens as the first page.
+    // Dashboard is the first active page.
     showPage("dashboard");
 
 });
