@@ -1,3 +1,4 @@
+
 document.addEventListener("DOMContentLoaded", function () {
 
     // ==========================================
@@ -64,7 +65,6 @@ document.addEventListener("DOMContentLoaded", function () {
     let history = [];
 
     try {
-
         const saved = JSON.parse(
             localStorage.getItem(HISTORY_KEY) || "[]"
         );
@@ -72,9 +72,7 @@ document.addEventListener("DOMContentLoaded", function () {
         history = Array.isArray(saved) ? saved : [];
 
     } catch (error) {
-
         history = [];
-
     }
 
 
@@ -125,16 +123,12 @@ document.addEventListener("DOMContentLoaded", function () {
         const text = await response.text();
 
         try {
-
             return text ? JSON.parse(text) : {};
-
         } catch {
-
             throw new Error(
                 "The server returned an invalid response: " +
                 text.substring(0, 500)
             );
-
         }
 
     }
@@ -160,7 +154,6 @@ document.addEventListener("DOMContentLoaded", function () {
         if (loading) {
 
             button.dataset.originalText = button.innerHTML;
-
             button.disabled = true;
 
             button.innerHTML =
@@ -179,22 +172,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 4. CINEMATIC INTRO / LAUNCH PLATFORM
+    // 4. INTRO / LAUNCH PLATFORM
     // ==========================================
 
     function launchPlatform() {
 
         if (!introScreen || !mainApp) {
-
-            console.error(
-                "Intro screen or main application element is missing."
-            );
-
+            console.error("Intro screen or main application is missing.");
             return;
-
         }
-
-        console.log("Launch Platform clicked.");
 
         introScreen.classList.add("hide");
 
@@ -209,35 +195,20 @@ document.addEventListener("DOMContentLoaded", function () {
         mainApp.style.opacity = "1";
 
         window.setTimeout(() => {
-
             introScreen.style.display = "none";
-
         }, 700);
 
         updateDashboard();
-
-        console.log("Bug Hunter dashboard opened.");
 
     }
 
 
     if (launchButton) {
-
-        launchButton.addEventListener(
-            "click",
-            launchPlatform
-        );
-
+        launchButton.addEventListener("click", launchPlatform);
     }
 
-
     if (skipButton) {
-
-        skipButton.addEventListener(
-            "click",
-            launchPlatform
-        );
-
+        skipButton.addEventListener("click", launchPlatform);
     }
 
 
@@ -267,14 +238,12 @@ document.addEventListener("DOMContentLoaded", function () {
     const pages = document.querySelectorAll(".page");
 
     const pageNames = {
-
         dashboard: "Dashboard",
         testing: "API Testing",
         ai: "AI Analysis",
         reports: "Reports",
         history: "Test History",
         settings: "Settings"
-
     };
 
 
@@ -283,17 +252,12 @@ document.addEventListener("DOMContentLoaded", function () {
         const target = get("page-" + pageName);
 
         if (!target) {
-
             console.warn("Page not found:", pageName);
-
             return;
-
         }
 
         pages.forEach(page => {
-
             page.classList.remove("active");
-
         });
 
         target.classList.add("active");
@@ -308,28 +272,19 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         if (pageTitle) {
-
-            pageTitle.textContent =
-                pageNames[pageName] || "Dashboard";
-
+            pageTitle.textContent = pageNames[pageName] || "Dashboard";
         }
 
         if (sidebar) {
-
             sidebar.classList.remove("open");
-
         }
 
         if (pageName === "dashboard") {
-
             updateDashboard();
-
         }
 
         if (pageName === "history") {
-
             renderHistory();
-
         }
 
         window.scrollTo({
@@ -343,9 +298,7 @@ document.addEventListener("DOMContentLoaded", function () {
     navItems.forEach(item => {
 
         item.addEventListener("click", function () {
-
             showPage(this.dataset.page);
-
         });
 
     });
@@ -354,9 +307,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-go]").forEach(button => {
 
         button.addEventListener("click", function () {
-
             showPage(this.dataset.go);
-
         });
 
     });
@@ -365,9 +316,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (menuToggle && sidebar) {
 
         menuToggle.addEventListener("click", () => {
-
             sidebar.classList.toggle("open");
-
         });
 
     }
@@ -376,9 +325,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (closeSidebar && sidebar) {
 
         closeSidebar.addEventListener("click", () => {
-
             sidebar.classList.remove("open");
-
         });
 
     }
@@ -404,25 +351,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (method) {
 
-        method.addEventListener(
-            "change",
-            updateBodyVisibility
-        );
-
+        method.addEventListener("change", updateBodyVisibility);
         updateBodyVisibility();
 
     }
 
 
     // ==========================================
-    // 8. PROFESSIONAL AI ANALYSIS DASHBOARD
+    // 8. AI ANALYSIS DASHBOARD
     // ==========================================
 
     function displayAnalysis(content) {
 
         if (!aiAnalysis) return;
 
-        const report = String(content || "").trim();
+        let report = String(content || "").trim();
 
         if (!report) {
 
@@ -434,8 +377,19 @@ document.addEventListener("DOMContentLoaded", function () {
             `;
 
             return;
-
         }
+
+
+        // --------------------------------------
+        // CLEAN GEMINI MARKDOWN
+        // --------------------------------------
+
+        report = report
+            .replace(/\\\*/g, "*")
+            .replace(/\\`/g, "`")
+            .replace(/&#x20;/gi, " ")
+            .replace(/&nbsp;/gi, " ")
+            .replace(/\r/g, "");
 
 
         const data = lastTestData || {};
@@ -449,7 +403,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const issueCount = countIssues(data);
 
-
         const statusClass = passed
             ? "ai-status-success"
             : "ai-status-failed";
@@ -460,29 +413,35 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         // --------------------------------------
-        // SAFE INLINE MARKDOWN FORMATTING
+        // INLINE MARKDOWN FORMATTER
         // --------------------------------------
 
         function formatInline(text) {
 
             let result = escapeHTML(text);
 
-            // Bold text: **text**
+            // Bold
             result = result.replace(
                 /\*\*(.+?)\*\*/g,
                 "<strong>$1</strong>"
             );
 
-            // Inline code: `code`
+            // Inline code
             result = result.replace(
                 /`([^`]+)`/g,
                 '<code class="ai-inline-code">$1</code>'
             );
 
-            // Italic text: *text*
+            // Italic
             result = result.replace(
                 /(^|[^*])\*([^*]+)\*(?!\*)/g,
                 "$1<em>$2</em>"
+            );
+
+            // Markdown links
+            result = result.replace(
+                /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+                '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
             );
 
             return result;
@@ -491,54 +450,31 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         // --------------------------------------
-        // IDENTIFY REPORT HEADINGS
+        // HEADING DETECTION
         // --------------------------------------
 
         function identifyHeading(line) {
 
-            const trimmed = line.trim();
+            let clean = line.trim();
 
-            if (!trimmed) return null;
+            clean = clean.replace(/^#{1,6}\s*/, "");
+            clean = clean.replace(/\*\*/g, "");
+            clean = clean.replace(/:$/, "").trim();
 
-            // Markdown headings
-            const markdownHeading = trimmed.match(
-                /^#{1,4}\s+(.+)$/
-            );
+            if (!clean) return null;
 
-            if (markdownHeading) {
+            // Recognize uppercase headings
+            const uppercaseHeading =
+                clean.length < 100 &&
+                /^[A-Z][A-Z0-9\s/&()_-]+$/.test(clean);
 
-                return markdownHeading[1]
-                    .replace(/\*\*/g, "")
-                    .trim();
+            // Recognize question-style headings
+            const questionHeading =
+                clean.length < 100 &&
+                /^[A-Z][A-Za-z0-9\s/&()_-]*\?$/.test(clean);
 
-            }
-
-            // Numbered uppercase headings
-            const numberedHeading = trimmed.match(
-                /^\d+[\.)]\s+([A-Z][A-Z0-9\s/&()_-]{3,})$/
-            );
-
-            if (numberedHeading) {
-
-                return numberedHeading[1].trim();
-
-            }
-
-            // Plain uppercase headings
-            const cleanHeading = trimmed
-                .replace(/\*\*/g, "")
-                .replace(/:$/, "")
-                .trim();
-
-            const isUppercaseHeading =
-                cleanHeading.length > 3 &&
-                cleanHeading.length < 90 &&
-                /^[A-Z][A-Z0-9\s/&()_-]+$/.test(cleanHeading);
-
-            if (isUppercaseHeading) {
-
-                return cleanHeading;
-
+            if (uppercaseHeading || questionHeading) {
+                return clean;
             }
 
             return null;
@@ -557,9 +493,7 @@ document.addEventListener("DOMContentLoaded", function () {
             lines: []
         };
 
-        const lines = report.split(/\r?\n/);
-
-        lines.forEach(line => {
+        report.split("\n").forEach(line => {
 
             const trimmed = line.trim();
 
@@ -570,9 +504,7 @@ document.addEventListener("DOMContentLoaded", function () {
             if (heading) {
 
                 if (currentSection.lines.length) {
-
                     sections.push(currentSection);
-
                 }
 
                 currentSection = {
@@ -590,9 +522,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         if (currentSection.lines.length) {
-
             sections.push(currentSection);
-
         }
 
 
@@ -613,7 +543,6 @@ document.addEventListener("DOMContentLoaded", function () {
         function formatSectionLines(sectionLines) {
 
             let output = "";
-
             let listOpen = false;
 
             sectionLines.forEach(line => {
@@ -629,46 +558,31 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (isBullet) {
 
                     if (!listOpen) {
-
-                        output += `
-                            <ul class="ai-report-list">
-                        `;
-
+                        output += '<ul class="ai-report-list">';
                         listOpen = true;
-
                     }
 
                     const cleanLine = trimmed
                         .replace(/^[-*•]\s+/, "")
                         .replace(/^\d+[\.)]\s+/, "");
 
-                    output += `
-                        <li>${formatInline(cleanLine)}</li>
-                    `;
+                    output += `<li>${formatInline(cleanLine)}</li>`;
 
                 } else {
 
                     if (listOpen) {
-
                         output += "</ul>";
-
                         listOpen = false;
-
                     }
 
-                    output += `
-                        <p>${formatInline(trimmed)}</p>
-                    `;
+                    output += `<p>${formatInline(trimmed)}</p>`;
 
                 }
 
             });
 
-
             if (listOpen) {
-
                 output += "</ul>";
-
             }
 
             return output;
@@ -677,84 +591,90 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         // --------------------------------------
-        // CLASSIFY REPORT SECTIONS
+        // SECTION CLASSIFICATION
         // --------------------------------------
 
-        function matchesSection(title, keywords) {
+        function findSections(keywords) {
 
-            const value = title.toLowerCase();
+            return sections.filter(section => {
 
-            return keywords.some(keyword =>
-                value.includes(keyword)
-            );
+                const title = section.title.toLowerCase();
+
+                return keywords.some(keyword =>
+                    title.includes(keyword)
+                );
+
+            });
 
         }
 
 
-        const diagnosisKeywords = [
-
-            "diagnosis",
+        const whatSections = findSections([
             "overall api testing result",
             "overall result",
             "http response analysis",
             "response analysis",
             "detected issues",
+            "testing result",
+            "what happened",
+            "what is the problem",
+            "problem",
+            "diagnosis"
+        ]);
+
+
+        const whySections = findSections([
             "possible causes",
             "root cause",
-            "error explanation",
-            "problem",
-            "testing result",
-            "status analysis"
+            "why did",
+            "why",
+            "cause",
+            "error explanation"
+        ]);
 
-        ];
 
-
-        const recommendationKeywords = [
-
+        const fixSections = findSections([
+            "recommended actions",
+            "recommendations",
             "recommendation",
-            "recommended action",
+            "solutions",
             "solution",
-            "suggestion",
             "how to fix",
-            "fix",
-            "verification",
+            "suggested actions",
+            "improvements",
+            "what should be done"
+        ]);
+
+
+        const verifySections = findSections([
             "how to verify",
-            "next step",
-            "action",
-            "improvement"
-
-        ];
-
-
-        const diagnosisSections = sections.filter(section =>
-            matchesSection(section.title, diagnosisKeywords)
-        );
+            "verification",
+            "verify",
+            "testing steps"
+        ]);
 
 
-        const recommendationSections = sections.filter(section =>
-            matchesSection(section.title, recommendationKeywords)
-        );
-
-
-        const otherSections = sections.filter(section =>
-            !diagnosisSections.includes(section) &&
-            !recommendationSections.includes(section)
-        );
+        const simpleSections = findSections([
+            "simple explanation",
+            "simple overview",
+            "in simple words",
+            "easy explanation"
+        ]);
 
 
         // --------------------------------------
-        // BUILD DIAGNOSIS CONTENT
+        // BUILD SECTION CONTENT
         // --------------------------------------
 
-        let diagnosisContent = "";
+        function buildContent(selectedSections, fallback) {
 
-        if (diagnosisSections.length) {
+            if (!selectedSections.length) {
+                return fallback;
+            }
 
-            diagnosisContent = diagnosisSections.map(section => `
+            return selectedSections.map(section => `
 
-                <div class="ai-diagnosis-item">
-
-                    <h4>${escapeHTML(section.title)}</h4>
+                <div class="ai-step-content">
 
                     ${formatSectionLines(section.lines)}
 
@@ -762,90 +682,84 @@ document.addEventListener("DOMContentLoaded", function () {
 
             `).join("");
 
-        } else {
-
-            diagnosisContent = formatSectionLines(
-                sections[0]?.lines || []
-            );
-
         }
 
 
-        if (!diagnosisContent.trim()) {
-
-            diagnosisContent = `
+        const whatContent = buildContent(
+            whatSections,
+            `
                 <p>
-                    Review the complete report below for
-                    the detailed API diagnosis.
+                    The API test returned HTTP status
+                    <strong>${escapeHTML(statusCode)}</strong>.
+                    Review the complete report for details.
+                </p>
+            `
+        );
+
+
+        const whyContent = buildContent(
+            whySections,
+            `
+                <p>
+                    The AI report did not provide a separate
+                    explanation of the cause. Review the
+                    complete report below.
+                </p>
+            `
+        );
+
+
+        const fixContent = buildContent(
+            fixSections,
+            `
+                <p>
+                    Check the API endpoint, expected HTTP
+                    status and request configuration.
+                </p>
+            `
+        );
+
+
+        const verifyContent = buildContent(
+            verifySections,
+            `
+                <p>
+                    Run the API test again after applying
+                    the suggested changes. Confirm that
+                    the actual response matches the expected
+                    response.
+                </p>
+            `
+        );
+
+
+        // --------------------------------------
+        // SIMPLE EXPLANATION
+        // --------------------------------------
+
+        const simpleContent = simpleSections.length
+
+            ? buildContent(simpleSections, "")
+
+            : `
+                <p>
+                    The API test
+                    <strong>${passed ? "passed successfully" : "did not pass"}</strong>.
+                    It returned HTTP status
+                    <strong>${escapeHTML(statusCode)}</strong>
+                    in ${responseTime} milliseconds.
+
+                    ${
+                        passed
+                            ? "The response met the configured test expectations."
+                            : "This means the API response did not match the test expectations. Check the explanation and suggested solutions above to understand and resolve the issue."
+                    }
                 </p>
             `;
 
-        }
-
 
         // --------------------------------------
-        // BUILD RECOMMENDATIONS
-        // --------------------------------------
-
-        const recommendationContent = recommendationSections.length
-
-            ? recommendationSections.map(section => `
-
-                <div class="ai-recommendation-card">
-
-                    <h4>
-                        <i class="fa-solid fa-circle-check"></i>
-                        ${escapeHTML(section.title)}
-                    </h4>
-
-                    ${formatSectionLines(section.lines)}
-
-                </div>
-
-            `).join("")
-
-            : `
-
-                <div class="ai-recommendation-card">
-
-                    <h4>
-                        <i class="fa-solid fa-circle-info"></i>
-                        Review the suggested improvements
-                    </h4>
-
-                    <p>
-                        Review the complete AI report below for
-                        suggested improvements and verification steps.
-                    </p>
-
-                </div>
-
-            `;
-
-
-        // --------------------------------------
-        // ADDITIONAL FINDINGS
-        // --------------------------------------
-
-        const additionalContent = otherSections.length
-
-            ? otherSections.map(section => `
-
-                <div class="ai-finding-item">
-
-                    <h4>${escapeHTML(section.title)}</h4>
-
-                    ${formatSectionLines(section.lines)}
-
-                </div>
-
-            `).join("")
-
-            : "";
-
-
-        // --------------------------------------
-        // COMPLETE REPORT
+        // COMPLETE GEMINI REPORT
         // --------------------------------------
 
         const completeReport = sections.map(section => `
@@ -861,9 +775,9 @@ document.addEventListener("DOMContentLoaded", function () {
         `).join("");
 
 
-        // --------------------------------------
-        // PROFESSIONAL DASHBOARD STYLES
-        // --------------------------------------
+        // ======================================
+        // 9. PROFESSIONAL DASHBOARD STYLES
+        // ======================================
 
         const dashboardStyles = `
 
@@ -882,7 +796,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     align-items: center;
                     flex-wrap: wrap;
                     gap: 15px;
-                    padding: 5px 0 12px;
                 }
 
                 .ai-eyebrow {
@@ -905,6 +818,25 @@ document.addEventListener("DOMContentLoaded", function () {
                     color: #858198;
                     font-size: 13px;
                     margin: 0;
+                }
+
+                .ai-status-badge {
+                    display: inline-block;
+                    padding: 8px 13px;
+                    border-radius: 20px;
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: .5px;
+                }
+
+                .ai-status-success {
+                    background: #e7f8ef;
+                    color: #16834b;
+                }
+
+                .ai-status-failed {
+                    background: #fff0f0;
+                    color: #d64545;
                 }
 
                 .ai-summary-grid {
@@ -979,25 +911,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     line-height: 1.5;
                 }
 
-                .ai-status-badge {
-                    display: inline-block;
-                    padding: 8px 13px;
-                    border-radius: 20px;
-                    font-size: 10px;
-                    font-weight: 800;
-                    letter-spacing: .5px;
-                }
-
-                .ai-status-success {
-                    background: #e7f8ef;
-                    color: #16834b;
-                }
-
-                .ai-status-failed {
-                    background: #fff0f0;
-                    color: #d64545;
-                }
-
                 .ai-section-card {
                     background: #ffffff;
                     border: 1px solid #eeeaf5;
@@ -1031,8 +944,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 .ai-section-heading h3 {
-                    color: #29253e;
-                    font-size: 16px;
+                    color: #4935a5;
+                    font-size: 17px;
                     font-weight: 800;
                     margin: 0 0 5px;
                 }
@@ -1043,86 +956,65 @@ document.addEventListener("DOMContentLoaded", function () {
                     margin: 0;
                 }
 
-                .ai-diagnosis-box {
-                    padding: 18px;
-                    border-radius: 11px;
+                .ai-step-card {
+                    padding: 19px;
+                    border-radius: 12px;
                     background: #f8f6ff;
+                    border: 1px solid #eee9ff;
                     border-left: 4px solid #8060e9;
+                }
+
+                .ai-step-card.why {
+                    background: #f8f9ff;
+                    border-color: #e7eaff;
+                    border-left-color: #637bd8;
+                }
+
+                .ai-step-card.fix {
+                    background: #f6fcf8;
+                    border-color: #e4f1e8;
+                    border-left-color: #20a66b;
+                }
+
+                .ai-step-card.verify {
+                    background: #fffaf4;
+                    border-color: #f6ead9;
+                    border-left-color: #e58a35;
+                }
+
+                .ai-step-title {
+                    font-size: 15px;
+                    font-weight: 800;
+                    margin: 0 0 13px;
+                    color: #4935a5;
+                }
+
+                .ai-step-card.why .ai-step-title {
+                    color: #5267bd;
+                }
+
+                .ai-step-card.fix .ai-step-title {
+                    color: #21845b;
+                }
+
+                .ai-step-card.verify .ai-step-title {
+                    color: #bd762d;
+                }
+
+                .ai-step-content {
                     color: #514b68;
                     font-size: 13px;
-                    line-height: 1.8;
+                    line-height: 1.85;
                     overflow-wrap: anywhere;
                 }
 
-                .ai-diagnosis-item + .ai-diagnosis-item {
-                    border-top: 1px solid #e9e3f7;
-                    margin-top: 15px;
-                    padding-top: 15px;
-                }
-
-                .ai-diagnosis-item h4 {
-                    color: #51408f;
-                    font-size: 13px;
-                    font-weight: 800;
-                    margin: 0 0 9px;
-                }
-
-                .ai-diagnosis-box p {
+                .ai-step-content p {
                     margin: 7px 0;
                 }
 
-                .ai-recommendation-content {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 13px;
-                }
-
-                .ai-recommendation-card {
-                    background: #f8fcf9;
-                    border: 1px solid #e4f1e8;
-                    border-radius: 11px;
-                    padding: 16px;
-                    color: #52665a;
-                    font-size: 13px;
-                    line-height: 1.8;
-                }
-
-                .ai-recommendation-card h4 {
-                    color: #21845b;
-                    font-size: 13px;
+                .ai-step-content strong {
+                    color: #30274e;
                     font-weight: 800;
-                    margin: 0 0 10px;
-                }
-
-                .ai-recommendation-card h4 i {
-                    margin-right: 7px;
-                }
-
-                .ai-recommendation-card p {
-                    margin: 6px 0;
-                }
-
-                .ai-additional-findings {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 13px;
-                }
-
-                .ai-finding-item {
-                    padding: 16px;
-                    background: #faf9fd;
-                    border: 1px solid #eeeaf5;
-                    border-radius: 10px;
-                    color: #625d76;
-                    font-size: 13px;
-                    line-height: 1.8;
-                }
-
-                .ai-finding-item h4 {
-                    color: #51408f;
-                    font-size: 13px;
-                    font-weight: 800;
-                    margin: 0 0 9px;
                 }
 
                 .ai-report-list {
@@ -1132,15 +1024,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 .ai-report-list li {
                     padding-left: 4px;
-                    margin-bottom: 7px;
-                }
-
-                .ai-diagnosis-box strong,
-                .ai-recommendation-card strong,
-                .ai-finding-item strong,
-                .ai-detailed-content strong {
-                    color: #30274e;
-                    font-weight: 800;
+                    margin-bottom: 9px;
+                    line-height: 1.8;
                 }
 
                 .ai-inline-code {
@@ -1151,6 +1036,27 @@ document.addEventListener("DOMContentLoaded", function () {
                     color: #6549bb;
                     font-family: monospace;
                     font-size: 12px;
+                }
+
+                .ai-step-content a,
+                .ai-detailed-content a {
+                    color: #6549bb;
+                    text-decoration: underline;
+                    overflow-wrap: anywhere;
+                }
+
+                .ai-simple-box {
+                    background: #f2efff;
+                    border: 1px solid #e5ddff;
+                    border-radius: 12px;
+                    padding: 19px;
+                    color: #51408f;
+                    font-size: 13px;
+                    line-height: 1.9;
+                }
+
+                .ai-simple-box strong {
+                    color: #4935a5;
                 }
 
                 .ai-detailed-report {
@@ -1196,16 +1102,23 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 .ai-full-report-section h3 {
-                    color: #6549bb;
+                    color: #593bb5;
                     font-size: 14px;
                     font-weight: 800;
-                    margin: 0 0 10px;
-                    padding-bottom: 8px;
-                    border-bottom: 2px solid #eee9ff;
+                    padding: 10px 12px;
+                    background: #f2efff;
+                    border-left: 4px solid #8060e9;
+                    border-radius: 6px;
+                    margin: 0 0 12px;
                 }
 
                 .ai-full-report-section p {
                     margin: 7px 0;
+                }
+
+                .ai-full-report-section strong {
+                    color: #30274e;
+                    font-weight: 800;
                 }
 
                 .ai-footer-note {
@@ -1259,7 +1172,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         // --------------------------------------
-        // BUILD PROFESSIONAL DASHBOARD
+        // BUILD DASHBOARD HTML
         // --------------------------------------
 
         const dashboardHTML = `
@@ -1281,8 +1194,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         <h2>AI Analysis Overview</h2>
 
                         <p>
-                            Intelligent insights from your latest
-                            API test.
+                            Intelligent insights from your latest API test.
                         </p>
 
                     </div>
@@ -1304,9 +1216,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <i class="fa-solid fa-flask"></i>
                         </div>
 
-                        <div class="ai-card-label">
-                            TEST RESULT
-                        </div>
+                        <div class="ai-card-label">TEST RESULT</div>
 
                         <div class="ai-card-value">
                             ${passed ? "Passed" : "Failed"}
@@ -1325,9 +1235,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <i class="fa-solid fa-server"></i>
                         </div>
 
-                        <div class="ai-card-label">
-                            HTTP STATUS
-                        </div>
+                        <div class="ai-card-label">HTTP STATUS</div>
 
                         <div class="ai-card-value">
                             ${escapeHTML(statusCode)}
@@ -1346,9 +1254,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <i class="fa-solid fa-stopwatch"></i>
                         </div>
 
-                        <div class="ai-card-label">
-                            RESPONSE TIME
-                        </div>
+                        <div class="ai-card-label">RESPONSE TIME</div>
 
                         <div class="ai-card-value">
                             ${responseTime} ms
@@ -1367,9 +1273,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <i class="fa-solid fa-bug"></i>
                         </div>
 
-                        <div class="ai-card-label">
-                            DETECTED ISSUES
-                        </div>
+                        <div class="ai-card-label">DETECTED ISSUES</div>
 
                         <div class="ai-card-value">
                             ${issueCount}
@@ -1384,36 +1288,77 @@ document.addEventListener("DOMContentLoaded", function () {
                 </div>
 
 
-                <!-- AI DIAGNOSIS -->
+                <!-- WHAT HAPPENED -->
 
                 <div class="ai-section-card">
 
                     <div class="ai-section-heading">
 
                         <span class="ai-heading-icon">
-                            <i class="fa-solid fa-brain"></i>
+                            <i class="fa-solid fa-circle-question"></i>
                         </span>
 
                         <div>
 
-                            <h3>AI Diagnosis</h3>
+                            <h3>What Happened?</h3>
 
                             <p>
-                                Understanding your API test results
+                                Understanding the API test result
                             </p>
 
                         </div>
 
                     </div>
 
-                    <div class="ai-diagnosis-box">
-                        ${diagnosisContent}
+                    <div class="ai-step-card">
+
+                        <h4 class="ai-step-title">
+                            WHAT IS THE PROBLEM?
+                        </h4>
+
+                        ${whatContent}
+
                     </div>
 
                 </div>
 
 
-                <!-- RECOMMENDATIONS -->
+                <!-- WHY DID IT HAPPEN -->
+
+                <div class="ai-section-card">
+
+                    <div class="ai-section-heading">
+
+                        <span class="ai-heading-icon">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </span>
+
+                        <div>
+
+                            <h3>Why Did It Happen?</h3>
+
+                            <p>
+                                Understanding the possible root cause
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <div class="ai-step-card why">
+
+                        <h4 class="ai-step-title">
+                            WHY DID THE PROBLEM OCCUR?
+                        </h4>
+
+                        ${whyContent}
+
+                    </div>
+
+                </div>
+
+
+                <!-- WHAT SHOULD BE DONE -->
 
                 <div class="ai-section-card">
 
@@ -1425,57 +1370,65 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         <div>
 
-                            <h3>Recommendations & Solutions</h3>
+                            <h3>What Should Be Done?</h3>
 
                             <p>
-                                Suggested actions based on the AI report
+                                Recommended solutions and improvements
                             </p>
 
                         </div>
 
                     </div>
 
-                    <div class="ai-recommendation-content">
-                        ${recommendationContent}
+                    <div class="ai-step-card fix">
+
+                        <h4 class="ai-step-title">
+                            RECOMMENDED ACTIONS
+                        </h4>
+
+                        ${fixContent}
+
                     </div>
 
                 </div>
 
 
-                <!-- ADDITIONAL ANALYSIS -->
+                <!-- HOW TO VERIFY -->
 
-                ${otherSections.length ? `
+                <div class="ai-section-card">
 
-                    <div class="ai-section-card">
+                    <div class="ai-section-heading">
 
-                        <div class="ai-section-heading">
+                        <span class="ai-heading-icon">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </span>
 
-                            <span class="ai-heading-icon">
-                                <i class="fa-solid fa-chart-line"></i>
-                            </span>
+                        <div>
 
-                            <div>
+                            <h3>How to Verify?</h3>
 
-                                <h3>Additional Findings</h3>
+                            <p>
+                                Confirm that the solution works correctly
+                            </p>
 
-                                <p>
-                                    Other observations from Gemini
-                                </p>
-
-                            </div>
-
-                        </div>
-
-                        <div class="ai-additional-findings">
-                            ${additionalContent}
                         </div>
 
                     </div>
 
-                ` : ""}
+                    <div class="ai-step-card verify">
+
+                        <h4 class="ai-step-title">
+                            VERIFICATION STEPS
+                        </h4>
+
+                        ${verifyContent}
+
+                    </div>
+
+                </div>
 
 
-                <!-- COMPLETE REPORT -->
+                <!-- COMPLETE GEMINI REPORT -->
 
                 <div class="ai-section-card">
 
@@ -1490,7 +1443,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <h3>Complete AI Report</h3>
 
                             <p>
-                                View the full response generated by Gemini
+                                Full response generated by Gemini
                             </p>
 
                         </div>
@@ -1509,6 +1462,35 @@ document.addEventListener("DOMContentLoaded", function () {
                         </div>
 
                     </details>
+
+                </div>
+
+
+                <!-- SIMPLE EXPLANATION AT THE END -->
+
+                <div class="ai-section-card">
+
+                    <div class="ai-section-heading">
+
+                        <span class="ai-heading-icon">
+                            <i class="fa-solid fa-book-open"></i>
+                        </span>
+
+                        <div>
+
+                            <h3>Simple Explanation</h3>
+
+                            <p>
+                                Understand the result in easy English
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <div class="ai-simple-box">
+                        ${simpleContent}
+                    </div>
 
                 </div>
 
@@ -1537,7 +1519,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 9. HISTORY
+    // 10. HISTORY
     // ==========================================
 
     function saveHistory(data) {
@@ -1655,7 +1637,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 10. DASHBOARD COUNTERS
+    // 11. DASHBOARD COUNTERS
     // ==========================================
 
     function animateCounter(element, target) {
@@ -1683,9 +1665,7 @@ document.addEventListener("DOMContentLoaded", function () {
             ).toLocaleString("en-IN");
 
             if (progress < 1) {
-
                 requestAnimationFrame(update);
-
             }
 
         }
@@ -1735,39 +1715,26 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         if (get("successRate")) {
-
-            get("successRate").textContent =
-                successRate + "%";
-
+            get("successRate").textContent = successRate + "%";
         }
-
 
         if (get("chartPassed")) {
-
             get("chartPassed").textContent = passed;
-
         }
-
 
         if (get("chartFailed")) {
-
             get("chartFailed").textContent = failed;
-
         }
 
-
         if (get("averageResponseTime")) {
-
             get("averageResponseTime").textContent =
                 averageTime + " ms";
-
         }
 
 
         const responseChart = get("responseChart");
 
         if (!responseChart) return;
-
 
         const recent = history.slice(0, 7).reverse();
 
@@ -1839,13 +1806,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
         animateCounter(get("totalTests"), total);
-
         animateCounter(get("passedTests"), passed);
-
         animateCounter(get("failedTests"), failed);
-
         animateCounter(get("totalIssues"), issues);
-
 
         updateAnalytics();
 
@@ -1897,7 +1860,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         </div>
 
-
                         <div class="recent-details">
 
                             <strong>
@@ -1909,7 +1871,6 @@ document.addEventListener("DOMContentLoaded", function () {
                             </span>
 
                         </div>
-
 
                         <span class="recent-status ${
                             passedTest ? "status-passed" : "status-failed"
@@ -1929,7 +1890,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 11. HISTORY DISPLAY
+    // 12. HISTORY DISPLAY
     // ==========================================
 
     function renderHistory() {
@@ -1969,10 +1930,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="history-info">
 
                         <strong>
-
                             ${escapeHTML(record.method)} —
                             ${escapeHTML(record.url)}
-
                         </strong>
 
                         <span>
@@ -1980,7 +1939,6 @@ document.addEventListener("DOMContentLoaded", function () {
                         </span>
 
                     </div>
-
 
                     <div class="history-meta">
 
@@ -1999,7 +1957,6 @@ document.addEventListener("DOMContentLoaded", function () {
                             ${passedTest ? "PASSED" : "FAILED"}
 
                         </span>
-
 
                         <button
                             class="history-view-button"
@@ -2032,73 +1989,54 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     if (!record) return;
 
-
                     lastTestData = record;
-
                     lastAiAnalysis = record.ai_analysis || null;
 
 
                     if (apiUrl) {
-
                         apiUrl.value = record.url;
-
                     }
-
 
                     if (method) {
-
                         method.value = record.method;
-
                         updateBodyVisibility();
-
                     }
-
 
                     if (statusResult) {
-
-                        statusResult.textContent =
-                            record.status_code;
-
+                        statusResult.textContent = record.status_code;
                     }
-
 
                     if (timeResult) {
-
                         timeResult.textContent =
                             record.response_time_ms + " ms";
-
                     }
-
 
                     if (testResult) {
-
-                        testResult.textContent =
-                            record.testing_status;
-
+                        testResult.textContent = record.testing_status;
                     }
-
 
                     if (responseOutput) {
-
                         responseOutput.textContent =
                             formatResponse(record.response_body);
-
                     }
-
 
                     if (aiButton) {
-
                         aiButton.disabled = false;
-
                     }
-
 
                     if (lastAiAnalysis) {
-
                         displayAnalysis(lastAiAnalysis);
-
+                    } else if (aiAnalysis) {
+                        aiAnalysis.innerHTML = `
+                            <div class="ai-empty-state">
+                                <h3>AI analysis not generated</h3>
+                                <p>
+                                    Click Generate AI Analysis to analyse
+                                    this test result.
+                                </p>
+                            </div>
+                        `;
                     }
-
 
                     updateReportButtons();
 
@@ -2121,13 +2059,11 @@ document.addEventListener("DOMContentLoaded", function () {
                 "Are you sure you want to clear all test history?"
             )) return;
 
-
             history = [];
 
             localStorage.removeItem(HISTORY_KEY);
 
             renderHistory();
-
             updateDashboard();
 
         });
@@ -2136,7 +2072,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 12. REPORT DOWNLOADS
+    // 13. REPORT DOWNLOADS
     // ==========================================
 
     function updateReportButtons() {
@@ -2176,10 +2112,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         setButtonLoading(button, true, "Preparing...");
 
-        showMessage(
-            reportMessage,
-            "Preparing your report..."
-        );
+        showMessage(reportMessage, "Preparing your report...");
 
 
         try {
@@ -2222,7 +2155,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 ? "AI_API_Bug_Hunter_Report.pdf"
                 : "AI_API_Bug_Hunter_Report.json";
 
-
             document.body.appendChild(link);
 
             link.click();
@@ -2231,9 +2163,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
             setTimeout(() => {
-
                 URL.revokeObjectURL(downloadUrl);
-
             }, 1000);
 
 
@@ -2265,29 +2195,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     if (pdfButton) {
-
         pdfButton.addEventListener("click", () => {
-
             downloadReport("pdf");
-
         });
-
     }
 
-
     if (jsonButton) {
-
         jsonButton.addEventListener("click", () => {
-
             downloadReport("json");
-
         });
-
     }
 
 
     // ==========================================
-    // 13. API TESTING
+    // 14. API TESTING
     // ==========================================
 
     if (testButton) {
@@ -2296,13 +2217,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (isTesting) return;
 
-
             if (!apiUrl || !method) {
-
                 alert("API testing form elements are missing.");
-
                 return;
-
             }
 
 
@@ -2330,13 +2247,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 const bodyText =
                     requestBody?.value.trim() || "";
 
-
                 if (bodyText) {
 
                     try {
-
                         parsedBody = JSON.parse(bodyText);
-
                     } catch {
 
                         alert(
@@ -2356,45 +2270,29 @@ document.addEventListener("DOMContentLoaded", function () {
 
             isTesting = true;
 
-            setButtonLoading(
-                testButton,
-                true,
-                "Testing..."
-            );
+            setButtonLoading(testButton, true, "Testing...");
 
 
             if (loadingMessage) {
-
                 loadingMessage.style.display = "flex";
-
             }
-
 
             if (testingStage) {
-
                 testingStage.textContent =
                     "Connecting to the API endpoint...";
-
             }
-
 
             if (responseOutput) {
-
                 responseOutput.textContent =
                     "Executing API request...";
-
             }
 
-
             if (aiButton) {
-
                 aiButton.disabled = true;
-
             }
 
 
             lastTestData = null;
-
             lastAiAnalysis = null;
 
             updateReportButtons();
@@ -2407,9 +2305,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="ai-empty-state">
 
                         <div class="ai-empty-icon">
-
                             <i class="fa-solid fa-lightbulb"></i>
-
                         </div>
 
                         <h3>Ready for intelligent analysis</h3>
@@ -2485,28 +2381,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
                 if (statusResult) {
-
                     statusResult.textContent =
                         data.status_code ?? "N/A";
-
                 }
-
 
                 if (timeResult) {
-
                     timeResult.textContent =
                         (Number(data.response_time_ms) || 0) + " ms";
-
                 }
-
 
                 if (testResult) {
-
                     testResult.textContent =
                         data.testing_status || "Completed";
-
                 }
-
 
                 if (responseOutput) {
 
@@ -2519,26 +2406,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 }
 
-
                 if (aiButton) {
-
                     aiButton.disabled = false;
-
                 }
 
 
                 updateReportButtons();
-
                 updateDashboard();
-
                 renderHistory();
 
 
                 if (testingStage) {
-
-                    testingStage.textContent =
-                        "API test completed.";
-
+                    testingStage.textContent = "API test completed.";
                 }
 
 
@@ -2546,29 +2425,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 console.error("API test error:", error);
 
-
                 if (testResult) {
-
                     testResult.textContent = "Error";
-
                 }
-
 
                 if (responseOutput) {
-
                     responseOutput.textContent =
                         "API testing error:\n\n" + error.message;
-
                 }
-
 
                 if (testingStage) {
-
                     testingStage.textContent =
                         "API testing could not be completed.";
-
                 }
-
 
                 alert("API testing failed: " + error.message);
 
@@ -2579,11 +2448,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 setButtonLoading(testButton, false);
 
-
                 if (loadingMessage) {
-
                     loadingMessage.style.display = "none";
-
                 }
 
             }
@@ -2594,7 +2460,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 14. CLEAR TEST FORM
+    // 15. CLEAR TEST FORM
     // ==========================================
 
     if (clearButton) {
@@ -2605,68 +2471,43 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
             if (apiUrl) {
-
                 apiUrl.value = "";
-
             }
-
 
             if (method) {
-
                 method.value = "GET";
-
                 updateBodyVisibility();
-
             }
-
 
             if (requestBody) {
-
                 requestBody.value = "";
-
             }
-
 
             if (statusResult) {
-
                 statusResult.textContent = "--";
-
             }
-
 
             if (timeResult) {
-
                 timeResult.textContent = "--";
-
             }
-
 
             if (testResult) {
-
                 testResult.textContent = "Waiting";
-
             }
 
-
             if (responseOutput) {
-
                 responseOutput.textContent =
                     "Your API response will appear here after executing a test.";
-
             }
 
 
             lastTestData = null;
-
             lastAiAnalysis = null;
 
 
             if (aiButton) {
-
                 aiButton.disabled = true;
-
             }
-
 
             if (aiAnalysis) {
 
@@ -2675,9 +2516,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="ai-empty-state">
 
                         <div class="ai-empty-icon">
-
                             <i class="fa-solid fa-lightbulb"></i>
-
                         </div>
 
                         <h3>Ready for intelligent analysis</h3>
@@ -2703,7 +2542,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 15. GEMINI AI ANALYSIS
+    // 16. GEMINI AI ANALYSIS
     // ==========================================
 
     if (aiButton) {
@@ -2715,11 +2554,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             isAnalyzing = true;
 
-            setButtonLoading(
-                aiButton,
-                true,
-                "Analyzing..."
-            );
+            setButtonLoading(aiButton, true, "Analyzing...");
 
 
             if (aiAnalysis) {
@@ -2729,9 +2564,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="ai-empty-state">
 
                         <div class="ai-empty-icon">
-
                             <i class="fa-solid fa-brain fa-pulse"></i>
-
                         </div>
 
                         <h3>AI is analyzing your API results</h3>
@@ -2867,9 +2700,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         <div class="ai-empty-state">
 
                             <div class="ai-empty-icon">
-
                                 <i class="fa-solid fa-circle-exclamation"></i>
-
                             </div>
 
                             <h3>AI analysis unavailable</h3>
@@ -2899,7 +2730,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 16. SETTINGS
+    // 17. SETTINGS
     // ==========================================
 
     const savedThreshold =
@@ -2907,9 +2738,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     if (savedThreshold && latencyThreshold) {
-
         latencyThreshold.value = savedThreshold;
-
     }
 
 
@@ -2954,7 +2783,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 17. INITIALIZE APPLICATION
+    // 18. INITIALIZE APPLICATION
     // ==========================================
 
     updateBodyVisibility();
