@@ -177,10 +177,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function launchPlatform() {
 
-        if (!introScreen || !mainApp) {
-            console.error("Intro screen or main application is missing.");
-            return;
-        }
+        if (!introScreen || !mainApp) return;
 
         introScreen.classList.add("hide");
 
@@ -251,10 +248,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const target = get("page-" + pageName);
 
-        if (!target) {
-            console.warn("Page not found:", pageName);
-            return;
-        }
+        if (!target) return;
 
         pages.forEach(page => {
             page.classList.remove("active");
@@ -279,13 +273,9 @@ document.addEventListener("DOMContentLoaded", function () {
             sidebar.classList.remove("open");
         }
 
-        if (pageName === "dashboard") {
-            updateDashboard();
-        }
+        if (pageName === "dashboard") updateDashboard();
 
-        if (pageName === "history") {
-            renderHistory();
-        }
+        if (pageName === "history") renderHistory();
 
         window.scrollTo({
             top: 0,
@@ -365,33 +355,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (!aiAnalysis) return;
 
-        let report = String(content || "").trim();
-
-        if (!report) {
-
-            aiAnalysis.innerHTML = `
-                <div class="ai-empty-state">
-                    <h3>No analysis available</h3>
-                    <p>The AI service did not return any report.</p>
-                </div>
-            `;
-
-            return;
-        }
-
-
-        // --------------------------------------
-        // CLEAN GEMINI MARKDOWN
-        // --------------------------------------
-
-        report = report
-            .replace(/\\\*/g, "*")
-            .replace(/\\`/g, "`")
-            .replace(/&#x20;/gi, " ")
-            .replace(/&nbsp;/gi, " ")
-            .replace(/\r/g, "");
-
-
         const data = lastTestData || {};
 
         const statusCode = data.status_code ?? "N/A";
@@ -403,391 +366,158 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const issueCount = countIssues(data);
 
-        const statusClass = passed
-            ? "ai-status-success"
-            : "ai-status-failed";
-
-        const statusLabel = passed
-            ? "PASSED"
-            : "NEEDS ATTENTION";
-
-
-        // --------------------------------------
-        // INLINE MARKDOWN FORMATTER
-        // --------------------------------------
-
-        function formatInline(text) {
-
-            let result = escapeHTML(text);
-
-            // Bold
-            result = result.replace(
-                /\*\*(.+?)\*\*/g,
-                "<strong>$1</strong>"
-            );
-
-            // Inline code
-            result = result.replace(
-                /`([^`]+)`/g,
-                '<code class="ai-inline-code">$1</code>'
-            );
-
-            // Italic
-            result = result.replace(
-                /(^|[^*])\*([^*]+)\*(?!\*)/g,
-                "$1<em>$2</em>"
-            );
-
-            // Markdown links
-            result = result.replace(
-                /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-                '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-            );
-
-            return result;
-
-        }
+        let report = String(content || "")
+            .replace(/\\\*/g, "*")
+            .replace(/\\`/g, "`")
+            .replace(/&#x20;/gi, " ")
+            .replace(/&nbsp;/gi, " ")
+            .trim();
 
 
-        // --------------------------------------
-        // HEADING DETECTION
-        // --------------------------------------
-
-        function identifyHeading(line) {
-
-            let clean = line.trim();
-
-            clean = clean.replace(/^#{1,6}\s*/, "");
-            clean = clean.replace(/\*\*/g, "");
-            clean = clean.replace(/:$/, "").trim();
-
-            if (!clean) return null;
-
-            // Recognize uppercase headings
-            const uppercaseHeading =
-                clean.length < 100 &&
-                /^[A-Z][A-Z0-9\s/&()_-]+$/.test(clean);
-
-            // Recognize question-style headings
-            const questionHeading =
-                clean.length < 100 &&
-                /^[A-Z][A-Za-z0-9\s/&()_-]*\?$/.test(clean);
-
-            if (uppercaseHeading || questionHeading) {
-                return clean;
-            }
-
-            return null;
-
-        }
+        // Remove Markdown formatting
+        report = report
+            .replace(/\*\*(.*?)\*\*/gs, "$1")
+            .replace(/^#{1,6}\s*/gm, "")
+            .replace(/\r/g, "");
 
 
-        // --------------------------------------
-        // PARSE GEMINI REPORT
-        // --------------------------------------
+        // Extract individual report sections
+        function extractSection(startWords, endWords) {
 
-        const sections = [];
+            const lines = report.split("\n");
 
-        let currentSection = {
-            title: "AI Diagnosis",
-            lines: []
-        };
+            let capturing = false;
+            const collected = [];
 
-        report.split("\n").forEach(line => {
+            for (const line of lines) {
 
-            const trimmed = line.trim();
+                const clean = line.trim();
 
-            if (!trimmed) return;
+                const normalized = clean
+                    .replace(/^[#*\s]+/, "")
+                    .replace(/[*#]+$/, "")
+                    .replace(/:$/, "")
+                    .trim()
+                    .toLowerCase();
 
-            const heading = identifyHeading(trimmed);
+                if (!capturing) {
 
-            if (heading) {
+                    if (startWords.some(word =>
+                        normalized.includes(word)
+                    )) {
+                        capturing = true;
+                    }
 
-                if (currentSection.lines.length) {
-                    sections.push(currentSection);
+                    continue;
                 }
 
-                currentSection = {
-                    title: heading,
-                    lines: []
-                };
-
-            } else {
-
-                currentSection.lines.push(trimmed);
-
-            }
-
-        });
-
-
-        if (currentSection.lines.length) {
-            sections.push(currentSection);
-        }
-
-
-        if (!sections.length) {
-
-            sections.push({
-                title: "AI Diagnosis",
-                lines: [report]
-            });
-
-        }
-
-
-        // --------------------------------------
-        // FORMAT PARAGRAPHS AND LISTS
-        // --------------------------------------
-
-        function formatSectionLines(sectionLines) {
-
-            let output = "";
-            let listOpen = false;
-
-            sectionLines.forEach(line => {
-
-                const trimmed = line.trim();
-
-                if (!trimmed) return;
-
-                const isBullet =
-                    /^[-*•]\s+/.test(trimmed) ||
-                    /^\d+[\.)]\s+/.test(trimmed);
-
-                if (isBullet) {
-
-                    if (!listOpen) {
-                        output += '<ul class="ai-report-list">';
-                        listOpen = true;
-                    }
-
-                    const cleanLine = trimmed
-                        .replace(/^[-*•]\s+/, "")
-                        .replace(/^\d+[\.)]\s+/, "");
-
-                    output += `<li>${formatInline(cleanLine)}</li>`;
-
-                } else {
-
-                    if (listOpen) {
-                        output += "</ul>";
-                        listOpen = false;
-                    }
-
-                    output += `<p>${formatInline(trimmed)}</p>`;
-
+                if (endWords.some(word =>
+                    normalized.includes(word)
+                )) {
+                    break;
                 }
 
-            });
+                if (clean) {
+                    collected.push(clean);
+                }
 
-            if (listOpen) {
-                output += "</ul>";
             }
 
-            return output;
+            return collected;
 
         }
 
 
-        // --------------------------------------
-        // SECTION CLASSIFICATION
-        // --------------------------------------
+        const what = extractSection(
+            ["overall api testing result", "what happened"],
+            ["http response analysis", "detected issues",
+             "possible causes", "recommended actions",
+             "how to verify", "simple explanation"]
+        );
 
-        function findSections(keywords) {
+        const why = extractSection(
+            ["possible causes", "root cause"],
+            ["recommended actions", "how to verify",
+             "simple explanation"]
+        );
 
-            return sections.filter(section => {
+        const fix = extractSection(
+            ["recommended actions", "suggested actions"],
+            ["how to verify", "simple explanation"]
+        );
 
-                const title = section.title.toLowerCase();
+        const verify = extractSection(
+            ["how to verify", "verification steps"],
+            ["simple explanation"]
+        );
 
-                return keywords.some(keyword =>
-                    title.includes(keyword)
-                );
-
-            });
-
-        }
-
-
-        const whatSections = findSections([
-            "overall api testing result",
-            "overall result",
-            "http response analysis",
-            "response analysis",
-            "detected issues",
-            "testing result",
-            "what happened",
-            "what is the problem",
-            "problem",
-            "diagnosis"
-        ]);
+        const simple = extractSection(
+            ["simple explanation"],
+            []
+        );
 
 
-        const whySections = findSections([
-            "possible causes",
-            "root cause",
-            "why did",
-            "why",
-            "cause",
-            "error explanation"
-        ]);
+        // Prepare short section content
+        function makeShort(lines, fallback, maxLines = 3) {
 
-
-        const fixSections = findSections([
-            "recommended actions",
-            "recommendations",
-            "recommendation",
-            "solutions",
-            "solution",
-            "how to fix",
-            "suggested actions",
-            "improvements",
-            "what should be done"
-        ]);
-
-
-        const verifySections = findSections([
-            "how to verify",
-            "verification",
-            "verify",
-            "testing steps"
-        ]);
-
-
-        const simpleSections = findSections([
-            "simple explanation",
-            "simple overview",
-            "in simple words",
-            "easy explanation"
-        ]);
-
-
-        // --------------------------------------
-        // BUILD SECTION CONTENT
-        // --------------------------------------
-
-        function buildContent(selectedSections, fallback) {
-
-            if (!selectedSections.length) {
-                return fallback;
+            if (!lines.length) {
+                return `<p>${escapeHTML(fallback)}</p>`;
             }
 
-            return selectedSections.map(section => `
+            const useful = lines
+                .map(line => line
+                    .replace(/^[-*•]\s*/, "")
+                    .replace(/^\d+[\.)]\s*/, "")
+                    .trim()
+                )
+                .filter(line => line.length > 0)
+                .slice(0, maxLines);
 
-                <div class="ai-step-content">
-
-                    ${formatSectionLines(section.lines)}
-
-                </div>
-
-            `).join("");
+            return useful.map(line =>
+                `<p>${escapeHTML(line)}</p>`
+            ).join("");
 
         }
 
 
-        const whatContent = buildContent(
-            whatSections,
-            `
-                <p>
-                    The API test returned HTTP status
-                    <strong>${escapeHTML(statusCode)}</strong>.
-                    Review the complete report for details.
-                </p>
-            `
+        const whatText = makeShort(
+            what,
+            `The API returned HTTP ${statusCode} instead of the expected response.`
+        );
+
+        const whyText = makeShort(
+            why,
+            "The requested resource may not exist, or the endpoint may be incorrect."
+        );
+
+        const fixText = makeShort(
+            fix,
+            "Check the API URL and expected HTTP status code."
+        );
+
+        const verifyText = makeShort(
+            verify,
+            "Run the API test again and check whether the actual status matches the expected status."
+        );
+
+        const simpleText = makeShort(
+            simple,
+            passed
+                ? "The API test passed and the response matched the expected result."
+                : `The API test failed because it returned HTTP ${statusCode}. Check the endpoint and expected response.`,
+            2
         );
 
 
-        const whyContent = buildContent(
-            whySections,
-            `
-                <p>
-                    The AI report did not provide a separate
-                    explanation of the cause. Review the
-                    complete report below.
-                </p>
-            `
-        );
-
-
-        const fixContent = buildContent(
-            fixSections,
-            `
-                <p>
-                    Check the API endpoint, expected HTTP
-                    status and request configuration.
-                </p>
-            `
-        );
-
-
-        const verifyContent = buildContent(
-            verifySections,
-            `
-                <p>
-                    Run the API test again after applying
-                    the suggested changes. Confirm that
-                    the actual response matches the expected
-                    response.
-                </p>
-            `
-        );
-
-
-        // --------------------------------------
-        // SIMPLE EXPLANATION
-        // --------------------------------------
-
-        const simpleContent = simpleSections.length
-
-            ? buildContent(simpleSections, "")
-
-            : `
-                <p>
-                    The API test
-                    <strong>${passed ? "passed successfully" : "did not pass"}</strong>.
-                    It returned HTTP status
-                    <strong>${escapeHTML(statusCode)}</strong>
-                    in ${responseTime} milliseconds.
-
-                    ${
-                        passed
-                            ? "The response met the configured test expectations."
-                            : "This means the API response did not match the test expectations. Check the explanation and suggested solutions above to understand and resolve the issue."
-                    }
-                </p>
-            `;
-
-
-        // --------------------------------------
-        // COMPLETE GEMINI REPORT
-        // --------------------------------------
-
-        const completeReport = sections.map(section => `
-
-            <div class="ai-full-report-section">
-
-                <h3>${escapeHTML(section.title)}</h3>
-
-                ${formatSectionLines(section.lines)}
-
-            </div>
-
-        `).join("");
-
-
-        // ======================================
-        // 9. PROFESSIONAL DASHBOARD STYLES
-        // ======================================
-
-        const dashboardStyles = `
+        // Dashboard styles
+        const styles = `
 
             <style>
 
                 .ai-dashboard {
                     display: flex;
                     flex-direction: column;
-                    gap: 22px;
-                    width: 100%;
+                    gap: 18px;
                 }
 
                 .ai-dashboard-header {
@@ -795,159 +525,107 @@ document.addEventListener("DOMContentLoaded", function () {
                     justify-content: space-between;
                     align-items: center;
                     flex-wrap: wrap;
-                    gap: 15px;
-                }
-
-                .ai-eyebrow {
-                    display: inline-block;
-                    color: #8060e9;
-                    font-size: 11px;
-                    font-weight: 800;
-                    letter-spacing: 1.5px;
-                    margin-bottom: 9px;
+                    gap: 12px;
                 }
 
                 .ai-dashboard-header h2 {
                     color: #29253e;
-                    font-size: 25px;
+                    font-size: 23px;
                     font-weight: 800;
-                    margin: 0 0 7px;
+                    margin: 5px 0;
                 }
 
                 .ai-dashboard-header p {
                     color: #858198;
-                    font-size: 13px;
-                    margin: 0;
+                    font-size: 12px;
+                }
+
+                .ai-eyebrow {
+                    color: #8060e9;
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: 1.4px;
                 }
 
                 .ai-status-badge {
-                    display: inline-block;
                     padding: 8px 13px;
                     border-radius: 20px;
                     font-size: 10px;
                     font-weight: 800;
-                    letter-spacing: .5px;
-                }
-
-                .ai-status-success {
-                    background: #e7f8ef;
-                    color: #16834b;
                 }
 
                 .ai-status-failed {
-                    background: #fff0f0;
                     color: #d64545;
+                    background: #fff0f0;
+                }
+
+                .ai-status-success {
+                    color: #16834b;
+                    background: #e7f8ef;
                 }
 
                 .ai-summary-grid {
                     display: grid;
-                    grid-template-columns: repeat(4, minmax(0, 1fr));
-                    gap: 15px;
+                    grid-template-columns: repeat(4, 1fr);
+                    gap: 13px;
                 }
 
                 .ai-summary-card {
-                    background: #ffffff;
+                    padding: 17px;
                     border: 1px solid #eeeaf5;
-                    border-radius: 14px;
-                    padding: 19px;
-                    min-width: 0;
-                    transition: .25s ease;
-                }
-
-                .ai-summary-card:hover {
-                    transform: translateY(-3px);
-                    box-shadow: 0 9px 25px rgba(50,40,90,.08);
-                }
-
-                .ai-card-icon {
-                    width: 38px;
-                    height: 38px;
-                    display: grid;
-                    place-items: center;
-                    border-radius: 11px;
-                    margin-bottom: 15px;
-                    font-size: 15px;
-                }
-
-                .ai-card-icon.purple {
-                    background: #eee9ff;
-                    color: #8060e9;
-                }
-
-                .ai-card-icon.blue {
-                    background: #e9f1ff;
-                    color: #477bd5;
-                }
-
-                .ai-card-icon.orange {
-                    background: #fff0df;
-                    color: #e58a35;
-                }
-
-                .ai-card-icon.red {
-                    background: #ffebee;
-                    color: #df6478;
+                    border-radius: 13px;
+                    background: white;
                 }
 
                 .ai-card-label {
                     color: #858198;
                     font-size: 10px;
                     font-weight: 800;
-                    letter-spacing: .8px;
                     margin-bottom: 9px;
                 }
 
                 .ai-card-value {
                     color: #29253e;
-                    font-size: 23px;
+                    font-size: 22px;
                     font-weight: 800;
-                    margin-bottom: 6px;
-                    overflow-wrap: anywhere;
+                    margin-bottom: 5px;
                 }
 
                 .ai-card-description {
                     color: #9692a5;
-                    font-size: 11px;
-                    line-height: 1.5;
+                    font-size: 10px;
                 }
 
                 .ai-section-card {
-                    background: #ffffff;
+                    padding: 20px;
                     border: 1px solid #eeeaf5;
-                    border-radius: 15px;
-                    padding: 23px;
-                    min-width: 0;
+                    border-radius: 14px;
+                    background: white;
                 }
 
                 .ai-section-heading {
                     display: flex;
                     align-items: center;
-                    gap: 13px;
-                    margin-bottom: 19px;
+                    gap: 12px;
+                    margin-bottom: 14px;
                 }
 
                 .ai-heading-icon {
-                    width: 42px;
-                    height: 42px;
-                    min-width: 42px;
+                    width: 39px;
+                    height: 39px;
+                    min-width: 39px;
                     display: grid;
                     place-items: center;
-                    border-radius: 12px;
+                    border-radius: 11px;
                     background: #eee9ff;
                     color: #8060e9;
-                    font-size: 16px;
-                }
-
-                .ai-heading-icon.green {
-                    background: #e7f8ef;
-                    color: #20a66b;
                 }
 
                 .ai-section-heading h3 {
                     color: #4935a5;
-                    font-size: 17px;
+                    font-size: 16px;
                     font-weight: 800;
-                    margin: 0 0 5px;
+                    margin: 0 0 4px;
                 }
 
                 .ai-section-heading p {
@@ -957,213 +635,62 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 .ai-step-card {
-                    padding: 19px;
-                    border-radius: 12px;
+                    padding: 15px;
                     background: #f8f6ff;
-                    border: 1px solid #eee9ff;
                     border-left: 4px solid #8060e9;
+                    border-radius: 9px;
                 }
 
                 .ai-step-card.why {
-                    background: #f8f9ff;
-                    border-color: #e7eaff;
+                    background: #f7f8ff;
                     border-left-color: #637bd8;
                 }
 
                 .ai-step-card.fix {
-                    background: #f6fcf8;
-                    border-color: #e4f1e8;
+                    background: #f5fbf7;
                     border-left-color: #20a66b;
                 }
 
                 .ai-step-card.verify {
                     background: #fffaf4;
-                    border-color: #f6ead9;
                     border-left-color: #e58a35;
                 }
 
-                .ai-step-title {
-                    font-size: 15px;
-                    font-weight: 800;
-                    margin: 0 0 13px;
-                    color: #4935a5;
-                }
-
-                .ai-step-card.why .ai-step-title {
-                    color: #5267bd;
-                }
-
-                .ai-step-card.fix .ai-step-title {
-                    color: #21845b;
-                }
-
-                .ai-step-card.verify .ai-step-title {
-                    color: #bd762d;
-                }
-
-                .ai-step-content {
+                .ai-step-card p {
                     color: #514b68;
-                    font-size: 13px;
-                    line-height: 1.85;
-                    overflow-wrap: anywhere;
-                }
-
-                .ai-step-content p {
-                    margin: 7px 0;
-                }
-
-                .ai-step-content strong {
-                    color: #30274e;
-                    font-weight: 800;
-                }
-
-                .ai-report-list {
-                    padding-left: 22px;
-                    margin: 10px 0;
-                }
-
-                .ai-report-list li {
-                    padding-left: 4px;
-                    margin-bottom: 9px;
-                    line-height: 1.8;
-                }
-
-                .ai-inline-code {
-                    display: inline-block;
-                    padding: 2px 6px;
-                    border-radius: 5px;
-                    background: #eee9ff;
-                    color: #6549bb;
-                    font-family: monospace;
                     font-size: 12px;
-                }
-
-                .ai-step-content a,
-                .ai-detailed-content a {
-                    color: #6549bb;
-                    text-decoration: underline;
-                    overflow-wrap: anywhere;
+                    line-height: 1.7;
+                    margin: 5px 0;
                 }
 
                 .ai-simple-box {
+                    padding: 16px;
+                    border-radius: 10px;
                     background: #f2efff;
                     border: 1px solid #e5ddff;
-                    border-radius: 12px;
-                    padding: 19px;
                     color: #51408f;
-                    font-size: 13px;
-                    line-height: 1.9;
-                }
-
-                .ai-simple-box strong {
-                    color: #4935a5;
-                }
-
-                .ai-detailed-report {
-                    border: 1px solid #eeeaf5;
-                    border-radius: 11px;
-                    overflow: hidden;
-                }
-
-                .ai-detailed-report summary {
-                    padding: 16px;
-                    cursor: pointer;
-                    background: #f8f6ff;
-                    color: #51408f;
-                    font-size: 13px;
-                    font-weight: 800;
-                    list-style: none;
-                }
-
-                .ai-detailed-report summary::-webkit-details-marker {
-                    display: none;
-                }
-
-                .ai-detailed-report summary i {
-                    margin-right: 9px;
-                }
-
-                .ai-detailed-report[open] summary {
-                    border-bottom: 1px solid #eeeaf5;
-                }
-
-                .ai-detailed-content {
-                    padding: 20px;
-                    color: #625d76;
-                    font-size: 13px;
+                    font-size: 12px;
                     line-height: 1.8;
-                    overflow-wrap: anywhere;
                 }
 
-                .ai-full-report-section + .ai-full-report-section {
-                    border-top: 1px solid #eeeaf5;
-                    margin-top: 19px;
-                    padding-top: 17px;
+                .ai-simple-box p {
+                    margin: 0;
                 }
 
-                .ai-full-report-section h3 {
-                    color: #593bb5;
-                    font-size: 14px;
-                    font-weight: 800;
-                    padding: 10px 12px;
-                    background: #f2efff;
-                    border-left: 4px solid #8060e9;
-                    border-radius: 6px;
-                    margin: 0 0 12px;
-                }
-
-                .ai-full-report-section p {
-                    margin: 7px 0;
-                }
-
-                .ai-full-report-section strong {
-                    color: #30274e;
-                    font-weight: 800;
-                }
-
-                .ai-footer-note {
-                    display: flex;
-                    align-items: flex-start;
-                    gap: 10px;
-                    padding: 13px 16px;
-                    background: #f7f6fa;
-                    border-radius: 10px;
-                    color: #858198;
-                    font-size: 11px;
-                    line-height: 1.6;
-                }
-
-                .ai-footer-note i {
-                    color: #8060e9;
-                    margin-top: 2px;
-                }
-
-                @media(max-width: 900px) {
-
+                @media(max-width: 800px) {
                     .ai-summary-grid {
-                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        grid-template-columns: repeat(2, 1fr);
                     }
-
                 }
 
-                @media(max-width: 550px) {
-
+                @media(max-width: 500px) {
                     .ai-summary-grid {
                         grid-template-columns: 1fr;
                     }
 
                     .ai-section-card {
-                        padding: 16px;
+                        padding: 14px;
                     }
-
-                    .ai-dashboard-header h2 {
-                        font-size: 21px;
-                    }
-
-                    .ai-card-value {
-                        font-size: 20px;
-                    }
-
                 }
 
             </style>
@@ -1171,17 +698,11 @@ document.addEventListener("DOMContentLoaded", function () {
         `;
 
 
-        // --------------------------------------
-        // BUILD DASHBOARD HTML
-        // --------------------------------------
+        aiAnalysis.innerHTML = `
 
-        const dashboardHTML = `
-
-            ${dashboardStyles}
+            ${styles}
 
             <div class="ai-dashboard">
-
-                <!-- HEADER -->
 
                 <div class="ai-dashboard-header">
 
@@ -1199,96 +720,61 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     </div>
 
-                    <span class="ai-status-badge ${statusClass}">
-                        ${statusLabel}
+                    <span class="ai-status-badge ${
+                        passed ? "ai-status-success" : "ai-status-failed"
+                    }">
+
+                        ${passed ? "ALL CHECKS PASSED" : "NEEDS ATTENTION"}
+
                     </span>
 
                 </div>
 
 
-                <!-- SUMMARY CARDS -->
-
                 <div class="ai-summary-grid">
 
                     <div class="ai-summary-card">
-
-                        <div class="ai-card-icon purple">
-                            <i class="fa-solid fa-flask"></i>
-                        </div>
-
                         <div class="ai-card-label">TEST RESULT</div>
-
                         <div class="ai-card-value">
                             ${passed ? "Passed" : "Failed"}
                         </div>
-
                         <div class="ai-card-description">
                             Latest API test status
                         </div>
-
                     </div>
 
-
                     <div class="ai-summary-card">
-
-                        <div class="ai-card-icon blue">
-                            <i class="fa-solid fa-server"></i>
-                        </div>
-
                         <div class="ai-card-label">HTTP STATUS</div>
-
                         <div class="ai-card-value">
                             ${escapeHTML(statusCode)}
                         </div>
-
                         <div class="ai-card-description">
                             Server response code
                         </div>
-
                     </div>
 
-
                     <div class="ai-summary-card">
-
-                        <div class="ai-card-icon orange">
-                            <i class="fa-solid fa-stopwatch"></i>
-                        </div>
-
                         <div class="ai-card-label">RESPONSE TIME</div>
-
                         <div class="ai-card-value">
                             ${responseTime} ms
                         </div>
-
                         <div class="ai-card-description">
                             API response duration
                         </div>
-
                     </div>
 
-
                     <div class="ai-summary-card">
-
-                        <div class="ai-card-icon red">
-                            <i class="fa-solid fa-bug"></i>
-                        </div>
-
                         <div class="ai-card-label">DETECTED ISSUES</div>
-
                         <div class="ai-card-value">
                             ${issueCount}
                         </div>
-
                         <div class="ai-card-description">
                             Issues identified by testing
                         </div>
-
                     </div>
 
                 </div>
 
-
-                <!-- WHAT HAPPENED -->
 
                 <div class="ai-section-card">
 
@@ -1299,31 +785,18 @@ document.addEventListener("DOMContentLoaded", function () {
                         </span>
 
                         <div>
-
                             <h3>What Happened?</h3>
-
-                            <p>
-                                Understanding the API test result
-                            </p>
-
+                            <p>Understanding the API test result</p>
                         </div>
 
                     </div>
 
                     <div class="ai-step-card">
-
-                        <h4 class="ai-step-title">
-                            WHAT IS THE PROBLEM?
-                        </h4>
-
-                        ${whatContent}
-
+                        ${whatText}
                     </div>
 
                 </div>
 
-
-                <!-- WHY DID IT HAPPEN -->
 
                 <div class="ai-section-card">
 
@@ -1334,66 +807,40 @@ document.addEventListener("DOMContentLoaded", function () {
                         </span>
 
                         <div>
-
                             <h3>Why Did It Happen?</h3>
-
-                            <p>
-                                Understanding the possible root cause
-                            </p>
-
+                            <p>Understanding the possible root cause</p>
                         </div>
 
                     </div>
 
                     <div class="ai-step-card why">
-
-                        <h4 class="ai-step-title">
-                            WHY DID THE PROBLEM OCCUR?
-                        </h4>
-
-                        ${whyContent}
-
+                        ${whyText}
                     </div>
 
                 </div>
 
-
-                <!-- WHAT SHOULD BE DONE -->
 
                 <div class="ai-section-card">
 
                     <div class="ai-section-heading">
 
-                        <span class="ai-heading-icon green">
+                        <span class="ai-heading-icon">
                             <i class="fa-solid fa-lightbulb"></i>
                         </span>
 
                         <div>
-
                             <h3>What Should Be Done?</h3>
-
-                            <p>
-                                Recommended solutions and improvements
-                            </p>
-
+                            <p>Recommended solutions and improvements</p>
                         </div>
 
                     </div>
 
                     <div class="ai-step-card fix">
-
-                        <h4 class="ai-step-title">
-                            RECOMMENDED ACTIONS
-                        </h4>
-
-                        ${fixContent}
-
+                        ${fixText}
                     </div>
 
                 </div>
 
-
-                <!-- HOW TO VERIFY -->
 
                 <div class="ai-section-card">
 
@@ -1404,69 +851,18 @@ document.addEventListener("DOMContentLoaded", function () {
                         </span>
 
                         <div>
-
                             <h3>How to Verify?</h3>
-
-                            <p>
-                                Confirm that the solution works correctly
-                            </p>
-
+                            <p>Confirm that the solution works correctly</p>
                         </div>
 
                     </div>
 
                     <div class="ai-step-card verify">
-
-                        <h4 class="ai-step-title">
-                            VERIFICATION STEPS
-                        </h4>
-
-                        ${verifyContent}
-
+                        ${verifyText}
                     </div>
 
                 </div>
 
-
-                <!-- COMPLETE GEMINI REPORT -->
-
-                <div class="ai-section-card">
-
-                    <div class="ai-section-heading">
-
-                        <span class="ai-heading-icon">
-                            <i class="fa-solid fa-file-lines"></i>
-                        </span>
-
-                        <div>
-
-                            <h3>Complete AI Report</h3>
-
-                            <p>
-                                Full response generated by Gemini
-                            </p>
-
-                        </div>
-
-                    </div>
-
-                    <details class="ai-detailed-report">
-
-                        <summary>
-                            <i class="fa-solid fa-chevron-down"></i>
-                            View complete Gemini analysis
-                        </summary>
-
-                        <div class="ai-detailed-content">
-                            ${completeReport}
-                        </div>
-
-                    </details>
-
-                </div>
-
-
-                <!-- SIMPLE EXPLANATION AT THE END -->
 
                 <div class="ai-section-card">
 
@@ -1477,34 +873,15 @@ document.addEventListener("DOMContentLoaded", function () {
                         </span>
 
                         <div>
-
                             <h3>Simple Explanation</h3>
-
-                            <p>
-                                Understand the result in easy English
-                            </p>
-
+                            <p>Understand the result in easy English</p>
                         </div>
 
                     </div>
 
                     <div class="ai-simple-box">
-                        ${simpleContent}
+                        ${simpleText}
                     </div>
-
-                </div>
-
-
-                <!-- FOOTER -->
-
-                <div class="ai-footer-note">
-
-                    <i class="fa-solid fa-shield-halved"></i>
-
-                    <span>
-                        AI-generated insights are recommendations.
-                        Verify suggested changes before applying them.
-                    </span>
 
                 </div>
 
@@ -1512,14 +889,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
         `;
 
-
-        aiAnalysis.innerHTML = dashboardHTML;
-
     }
 
 
     // ==========================================
-    // 10. HISTORY
+    // 9. HISTORY
     // ==========================================
 
     function saveHistory(data) {
@@ -1563,19 +937,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         history = history.slice(0, 50);
 
-
-        try {
-
-            localStorage.setItem(
-                HISTORY_KEY,
-                JSON.stringify(history)
-            );
-
-        } catch (error) {
-
-            console.error("History storage error:", error);
-
-        }
+        persistHistory();
 
         return record;
 
@@ -1593,7 +955,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         } catch (error) {
 
-            console.error("History update error:", error);
+            console.error("History storage error:", error);
 
         }
 
@@ -1615,9 +977,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const bugs = record.bug_detection || {};
 
-        if (Array.isArray(bugs)) {
-            return bugs.length;
-        }
+        if (Array.isArray(bugs)) return bugs.length;
 
         if (typeof bugs.issue_count === "number") {
             return bugs.issue_count;
@@ -1637,7 +997,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 11. DASHBOARD COUNTERS
+    // 10. DASHBOARD
     // ==========================================
 
     function animateCounter(element, target) {
@@ -1647,7 +1007,6 @@ document.addEventListener("DOMContentLoaded", function () {
         const finalValue = Number(target) || 0;
 
         const duration = 650;
-
         const start = performance.now();
 
 
@@ -1890,7 +1249,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 12. HISTORY DISPLAY
+    // 11. HISTORY DISPLAY
     // ==========================================
 
     function renderHistory() {
@@ -1993,9 +1352,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     lastAiAnalysis = record.ai_analysis || null;
 
 
-                    if (apiUrl) {
-                        apiUrl.value = record.url;
-                    }
+                    if (apiUrl) apiUrl.value = record.url;
 
                     if (method) {
                         method.value = record.method;
@@ -2072,7 +1429,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 13. REPORT DOWNLOADS
+    // 12. REPORT DOWNLOADS
     // ==========================================
 
     function updateReportButtons() {
@@ -2208,7 +1565,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 14. API TESTING
+    // 13. API TESTING
     // ==========================================
 
     if (testButton) {
@@ -2460,7 +1817,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 15. CLEAR TEST FORM
+    // 14. CLEAR TEST FORM
     // ==========================================
 
     if (clearButton) {
@@ -2470,30 +1827,20 @@ document.addEventListener("DOMContentLoaded", function () {
             if (isTesting || isAnalyzing) return;
 
 
-            if (apiUrl) {
-                apiUrl.value = "";
-            }
+            if (apiUrl) apiUrl.value = "";
 
             if (method) {
                 method.value = "GET";
                 updateBodyVisibility();
             }
 
-            if (requestBody) {
-                requestBody.value = "";
-            }
+            if (requestBody) requestBody.value = "";
 
-            if (statusResult) {
-                statusResult.textContent = "--";
-            }
+            if (statusResult) statusResult.textContent = "--";
 
-            if (timeResult) {
-                timeResult.textContent = "--";
-            }
+            if (timeResult) timeResult.textContent = "--";
 
-            if (testResult) {
-                testResult.textContent = "Waiting";
-            }
+            if (testResult) testResult.textContent = "Waiting";
 
             if (responseOutput) {
                 responseOutput.textContent =
@@ -2542,7 +1889,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 16. GEMINI AI ANALYSIS
+    // 15. GEMINI AI ANALYSIS
     // ==========================================
 
     if (aiButton) {
@@ -2730,7 +2077,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 17. SETTINGS
+    // 16. SETTINGS
     // ==========================================
 
     const savedThreshold =
@@ -2783,7 +2130,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     // ==========================================
-    // 18. INITIALIZE APPLICATION
+    // 17. INITIALIZE APPLICATION
     // ==========================================
 
     updateBodyVisibility();
